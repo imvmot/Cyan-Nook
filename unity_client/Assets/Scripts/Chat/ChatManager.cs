@@ -72,7 +72,6 @@ namespace CyanNook.Chat
         [Tooltip("キャラクターカメラの画像をリクエストに含める")]
         public bool useVision = false;
         public CharacterCameraController cameraController;
-        public ScreenCaptureDisplayController screenCaptureController;
         public VisibleObjectsProvider visibleObjectsProvider;
 
         [Header("State")]
@@ -140,8 +139,9 @@ namespace CyanNook.Chat
             (outingController != null && outingController.IsOutside);
 
         /// <summary>
-        /// Vision画像をキャプチャしてリストで��す
-        /// キャラクターカメラ + 共有画面（アクティブ時のみ）
+        /// Vision画像をキャプチャしてリストで返す。
+        /// LLMに渡すのはキャラクターカメラに映ったものだけ（画面共有・WebCam・URL映像の表示面も、
+        /// 部屋の中でキャラクターの視界に入った時にだけ見える）
         /// </summary>
         private List<string> CaptureVisionImages()
         {
@@ -155,15 +155,9 @@ namespace CyanNook.Chat
                 if (img != null) images.Add(img);
             }
 
-            if (screenCaptureController != null && screenCaptureController.IsPlaying)
-            {
-                string img = screenCaptureController.CaptureImageAsBase64();
-                if (img != null) images.Add(img);
-            }
-
             if (images.Count == 0) return null;
 
-            Debug.Log($"[ChatManager] Vision images captured: {images.Count} (camera={cameraController != null}, screenCapture={screenCaptureController != null && screenCaptureController.IsPlaying})");
+            Debug.Log($"[ChatManager] Vision images captured: {images.Count}");
             return images;
         }
 

@@ -329,47 +329,6 @@ namespace CyanNook.Core
         }
 
         /// <summary>
-        /// 現在のキャプチャフレームをJPEGエンコードしてbase64文字列を返す
-        /// </summary>
-        public string CaptureImageAsBase64(int jpegQuality = 75)
-        {
-            if (!_isCapturing) return null;
-
-            // モバイル背面カメラモード
-            if (_isMobileMode)
-            {
-                return CaptureMobileCameraAsBase64(jpegQuality);
-            }
-
-            if (_texture == null) return null;
-
-            // ブラウザCanvasのY座標系がUnity Texture2Dと逆のため、上下反転してからエンコード
-            int width = _texture.width;
-            int height = _texture.height;
-            Color32[] pixels = _texture.GetPixels32();
-            for (int y = 0; y < height / 2; y++)
-            {
-                int topRow = y * width;
-                int bottomRow = (height - 1 - y) * width;
-                for (int x = 0; x < width; x++)
-                {
-                    var tmp = pixels[topRow + x];
-                    pixels[topRow + x] = pixels[bottomRow + x];
-                    pixels[bottomRow + x] = tmp;
-                }
-            }
-
-            var flipped = new Texture2D(width, height, TextureFormat.RGBA32, false);
-            flipped.SetPixels32(pixels);
-            byte[] jpegBytes = flipped.EncodeToJPG(jpegQuality);
-            Destroy(flipped);
-
-            string base64 = Convert.ToBase64String(jpegBytes);
-            Debug.Log($"[ScreenCaptureDisplayController] Captured image: {width}x{height}, base64 length={base64.Length}");
-            return base64;
-        }
-
-        /// <summary>
         /// 現在のキャプチャテクスチャを取得（UIプレビュー用）
         /// モバイルモードではWebCamTextureを直接返す（自動更新されるためリアルタイムプレビュー可能）
         /// PC: Texture2D（Update()で毎フレーム更新）
@@ -483,23 +442,6 @@ namespace CyanNook.Core
 
             _renderer.material = _material;
             _renderer.enabled = true;
-        }
-
-        private string CaptureMobileCameraAsBase64(int jpegQuality)
-        {
-            if (_webCamTexture == null || !_webCamTexture.isPlaying) return null;
-
-            int width = _webCamTexture.width;
-            int height = _webCamTexture.height;
-
-            var captureTex = new Texture2D(width, height, TextureFormat.RGBA32, false);
-            captureTex.SetPixels(_webCamTexture.GetPixels());
-            byte[] jpegBytes = captureTex.EncodeToJPG(jpegQuality);
-            Destroy(captureTex);
-
-            string base64 = Convert.ToBase64String(jpegBytes);
-            Debug.Log($"[ScreenCaptureDisplayController] Mobile camera captured: {width}x{height}, base64 length={base64.Length}");
-            return base64;
         }
 
         // ─────────────────────────────────────

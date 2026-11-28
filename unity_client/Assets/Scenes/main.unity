@@ -23435,7 +23435,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 0, y: 924.8}
+  m_SizeDelta: {x: 0, y: 444.8}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!114 &660875786
 MonoBehaviour:
@@ -33727,7 +33727,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 400, y: -1544}
+  m_AnchoredPosition: {x: 400, y: -1064}
   m_SizeDelta: {x: 800, y: 216}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!114 &905705380
@@ -45296,7 +45296,7 @@ MonoBehaviour:
   m_HandleRect: {fileID: 1969156689}
   m_Direction: 2
   m_Value: 1
-  m_Size: 0.47454545
+  m_Size: 0.65250003
   m_NumberOfSteps: 0
   m_OnValueChanged:
     m_PersistentCalls:
@@ -60226,7 +60226,6 @@ MonoBehaviour:
   externalThinkingTimeout: 120
   useVision: 1
   cameraController: {fileID: 1752575850}
-  screenCaptureController: {fileID: 2092994476}
   visibleObjectsProvider: {fileID: 1693997535}
   _currentState: 0
   _currentPose: idle

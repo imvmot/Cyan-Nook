@@ -2025,7 +2025,7 @@ public interface ILLMProvider
 }
 ```
 
-画像パラメータは `List<string>` で複数画像に対応。null/空 = 画像なし、1要素 = キャラクターカメラのみ、2要素 = キャラクターカメラ＋共有画面。各プロバイダーはリスト内の全画像をループしてAPI固有フォーマットに変換する。
+画像パラメータは `List<string>` で複数画像に対応。null/空 = 画像なし、現状は1要素（キャラクターカメラ）のみ。各プロバイダーはリスト内の全画像をループしてAPI固有フォーマットに変換する。
 
 `onField` コールバックは `IncrementalJsonFieldParser` からの逐次フィールドイベントを転送する。
 `LLMClient` は `OnStreamFieldReceived` イベントとして外部に公開する。
@@ -2464,8 +2464,10 @@ transform.rotation = Quaternion.Slerp(transform.rotation,
 キャラクターの Head ボーンに追従するカメラを設置し、キャラクターの「視点」映像を LLM API リクエストに画像として含める。
 マルチモーダル対応 LLM がキャラクターの視点を理解して応答を生成できるようになる。
 
-画面共有（Screen Capture）がアクティブな場合は、キャラクターカメラ画像に加えて共有画面の画像も同時に送信する（最大2枚）。
-これにより、キャラクターがユーザーの方を向いている状態でも共有画面の内容をLLMが認識できる。
+**LLM に渡すのはキャラクターカメラに映ったものだけ**。画面共有・WebCam・URL 映像の表示面も、
+部屋の中でキャラクターの視界に入った時にだけ見える（v0.7 で画面共有画像の別送りを廃止。
+キャラクターが Talk 方向＝WebCam 面を向きがちで共有画面を見ない問題への対処だったが、
+OBS の仮想カメラ等で WebCam 面に画面を出す回避策があるため、身体の視界と一致する方式に統一した）。
 
 #### CharacterCameraController
 
@@ -2523,7 +2525,7 @@ Sleep中・Outing中は `ChatManager.IsVisionSuppressed` プロパティによ�
 | Sleep | `sleepController.IsSleeping` | 睡眠中に部屋の中が見えるのは演出として不自然 |
 | Outing | `outingController.IsOutside` | 外出中はUnity背景が見えているだけで無意味 |
 
-適用箇所: `CaptureVisionImages()` ヘルパーメソッド（`SendChatMessage()` / `SendAutoRequest()` から呼び出し）。共有画面の画像も同時に抑制される。
+適用箇所: `CaptureVisionImages()` ヘルパーメソッド（`SendChatMessage()` / `SendAutoRequest()` から呼び出し）。
 
 #### Visible Objects（視界内オブジェクト説明）
 
@@ -2658,8 +2660,7 @@ GetPromptText() でテキスト収集
 ChatManager.SendMessage() / SendAutoRequest()
   ↓ useVision=true && !IsVisionSuppressed
 CaptureVisionImages()
-  ├─ CharacterCameraController.CaptureImageAsBase64()  → images[0]
-  └─ ScreenCaptureDisplayController.CaptureImageAsBase64()  → images[1]（IsPlaying時のみ）
+  └─ CharacterCameraController.CaptureImageAsBase64()  → images[0]
   ↓ List<string> imagesBase64
 LLMClient.SendRequest/SendStreamingRequest(imagesBase64)
   ↓
@@ -2725,7 +2726,7 @@ LLM がキャラクター視点画像（Webカメラ映像含む）を認識
 ### Screen Capture Display（デスクトップ画面表示）
 
 ユーザーのデスクトップ画面（またはウィンドウ）を3Dシーン内のQuadに表示する。
-さらに、共有画面がアクティブ時はキャラクターカメラ画像とは別に共有画面の画像もLLMに直接送信される（Vision System参照）。
+共有画面の画像を LLM に別送りする機能は v0.7 で廃止（キャラクターカメラに映った時だけ見える。Vision System参照）。
 
 PC: ブラウザの Screen Capture API（`getDisplayMedia()`）を使用。
 モバイル: Screen Capture APIが非対応のため、背面カメラ（`WebCamTexture`）に自動フォールバック。
@@ -2749,7 +2750,6 @@ Quadオブジェクト（MeshRenderer）にアタッチして使用する。
 | `StopCapture()` | キャプチャ/カメラを停止、Rendererを無効化 |
 | `IsPlaying` (property) | キャプチャ/カメラが動作中かどうか |
 | `IsMobileMode` (property) | モバイルデバイスかどうか（背面カメラモード） |
-| `CaptureImageAsBase64(int jpegQuality = 75)` | 現在のフレームをJPEGエンコードしてbase64文字列を返す |
 | `GetTexture()` | キャプチャ用Texture2Dを返す（UIプレビュー用） |
 
 **Unity Lifecycle:**
@@ -2827,7 +2827,6 @@ Quad に Unlit マテリアルで表示
 | 用途 | PC（ScreenCapture） | モバイル（WebCamTexture） |
 |------|---------------------|------------------------|
 | 3Dシーン表示（Quad） | `mainTextureScale = (1, -1)` + `offset = (0, 1)` | `mainTextureScale = (1, 1)`（反転不要） |
-| LLM送信画像 | ピクセル行の上下入れ替え後にJPEGエンコード | `GetPixels()`→直接JPEGエンコード（反転不要） |
 | UIプレビュー（RawImage） | `uvRect = (0, 1, 1, -1)` | `uvRect = (0, 0, 1, 1)`（反転不要） |
 
 #### シーンセットアップ（デザイナー作業）
@@ -2835,10 +2834,9 @@ Quad に Unlit マテリアルで表示
 1. Quad を作成し、部屋内に配置（WebCam用Quadとは別のオブジェクト）
 2. ScreenCaptureDisplayController を Quad に追加
 3. LLMSettingsPanel の `screenCaptureDisplayController` に Quad をドラッグ＆ドロップ
-4. ChatManager の `screenCaptureController` に同じ Quad をドラッグ＆ドロップ
-5. LLM設定パネルに RawImage を追加し、`LLMSettingsPanel.screenCapturePreviewImage` にアサイン
-6. LLM設定パネルの Screen Capture トグルで ON/OFF 可能
-7. カメラプレビュートグルOFF時は共有画面プレビューも連動して非表示になる
+4. LLM設定パネルに RawImage を追加し、`LLMSettingsPanel.screenCapturePreviewImage` にアサイン
+5. LLM設定パネルの Screen Capture トグルで ON/OFF 可能
+6. カメラプレビュートグルOFF時は共有画面プレビューも連動して非表示になる
 
 ### 自律リクエスト（IdleChat）
 
