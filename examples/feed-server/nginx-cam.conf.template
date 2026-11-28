@@ -1,0 +1,70 @@
+# Cyan-Nook カメラ中継 (任意機能)
+#
+# 役割: Home Assistant 等のカメラ画像を中継し、Cyan-Nook の WebCam / 画面共有の表示面に
+#       URL の映像として映せるようにする。
+#       - ブラウザ (WebGL 版) は別サイトの画像を CORS の許可が無いと読めないため、CORS ヘッダを付ける
+#       - Home Assistant のトークン等の認証情報は、ここ (サーバー側の .env) にだけ置く。
+#         Cyan-Nook には認証の要らない中継 URL だけを入れる (設定のエクスポートに秘密が残らない)
+#
+# このファイルは nginx 公式イメージの templates 機能で読み込まれ、起動時に ${...} が
+# 環境変数 (.env) の値に置き換わる。.env に無い変数は置き換わらないので、使う変数は全て .env に書くこと。
+#
+# 認証なしで閲覧できる中継になるため、閉じたネットワーク (LAN / Tailscale) 内でのみ使うこと。
+# インターネットには絶対に公開しない。
+
+server {
+    listen 81;
+
+    # ── Home Assistant: 静止画 (Cyan-Nook の取得元「URL (Snapshot)」で使う) ──
+    # Cyan-Nook に入れる URL: http://<relay-host>:8094/cam/ha-snapshot
+    # 末尾に ?width=640 等を付けると Home Assistant が縮小して返す (メモリと転送量の節約になる)
+    location = /cam/ha-snapshot {
+        limit_except GET { deny all; }
+
+        proxy_pass ${HA_URL}/api/camera_proxy/${HA_CAMERA_ENTITY};
+        proxy_set_header Authorization "Bearer ${HA_TOKEN}";
+
+        # 中継先が付けた CORS ヘッダは捨てて、ここで付け直す
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Cache-Control;
+        add_header Access-Control-Allow-Origin "*" always;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # ── Home Assistant: MJPEG (Cyan-Nook の取得元「URL (MJPEG)」で使う) ──
+    # Cyan-Nook に入れる URL: http://<relay-host>:8094/cam/ha-mjpeg
+    location = /cam/ha-mjpeg {
+        limit_except GET { deny all; }
+
+        proxy_pass ${HA_URL}/api/camera_proxy_stream/${HA_CAMERA_ENTITY};
+        proxy_set_header Authorization "Bearer ${HA_TOKEN}";
+
+        # ストリームを溜め込まずにそのまま流す
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+
+        proxy_hide_header Access-Control-Allow-Origin;
+        proxy_hide_header Cache-Control;
+        add_header Access-Control-Allow-Origin "*" always;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # カメラを増やす場合は、上の location を複製して名前 (/cam/xxx) と
+    # カメラのエンティティ ID を変える (エンティティ ID は直接書いても .env に足してもよい)。
+    #
+    # 認証の要らない公開カメラ (静止画) を中継する例:
+    # location = /cam/public1 {
+    #     limit_except GET { deny all; }
+    #     proxy_pass https://example.com/live/camera.jpg;
+    #     proxy_ssl_server_name on;
+    #     proxy_hide_header Access-Control-Allow-Origin;
+    #     proxy_hide_header Cache-Control;
+    #     add_header Access-Control-Allow-Origin "*" always;
+    #     add_header Cache-Control "no-store" always;
+    # }
+
+    # 上記以外は全て拒否
+    location / {
+        return 404;
+    }
+}

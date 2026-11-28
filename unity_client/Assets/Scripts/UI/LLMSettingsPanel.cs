@@ -192,6 +192,23 @@ namespace CyanNook.UI
         [Tooltip("画面キャプチャ/カメラプレビュー表示用RawImage")]
         public RawImage screenCapturePreviewImage;
 
+        [Header("UI - Display Source (URL)")]
+        // WebCam / 画面共有の表示面に映す映像の取得元。URL を選ぶと Webカメラ・画面共有の代わりに
+        // URL の画像（静止画の定期取得 / MJPEG）を表示する。LLMへの別送りはしない
+        [Tooltip("WebCam 表示面の取得元（Device / URL静止画 / URL MJPEG）")]
+        public TMP_Dropdown webCamSourceDropdown;
+        [Tooltip("WebCam 表示面の URL")]
+        public TMP_InputField webCamUrlInputField;
+        [Tooltip("WebCam 表示面の静止画の取り直し間隔（秒）")]
+        public TMP_InputField webCamIntervalInputField;
+
+        [Tooltip("画面共有 表示面の取得元（Device / URL静止画 / URL MJPEG）")]
+        public TMP_Dropdown screenCaptureSourceDropdown;
+        [Tooltip("画面共有 表示面の URL")]
+        public TMP_InputField screenCaptureUrlInputField;
+        [Tooltip("画面共有 表示面の静止画の取り直し間隔（秒）")]
+        public TMP_InputField screenCaptureIntervalInputField;
+
         [Header("UI - Annotations")]
         [Tooltip("Dify選択時の注釈テキスト")]
         public TMP_Text difyAnnotationText;
@@ -360,6 +377,9 @@ namespace CyanNook.UI
             // Screen Capture
             InitializeScreenCaptureToggle();
 
+            // 表示面の映像の取得元（URL）
+            InitializeDisplaySourceUI();
+
             // 定期実行マスター
             InitializePeriodicSettings();
 
@@ -414,6 +434,18 @@ namespace CyanNook.UI
                 webCamToggle.onValueChanged.RemoveListener(OnWebCamToggleChanged);
             if (screenCaptureToggle != null)
                 screenCaptureToggle.onValueChanged.RemoveListener(OnScreenCaptureToggleChanged);
+            if (webCamSourceDropdown != null)
+                webCamSourceDropdown.onValueChanged.RemoveListener(OnWebCamSourceChanged);
+            if (webCamUrlInputField != null)
+                webCamUrlInputField.onEndEdit.RemoveListener(OnWebCamSourceTextChanged);
+            if (webCamIntervalInputField != null)
+                webCamIntervalInputField.onEndEdit.RemoveListener(OnWebCamSourceTextChanged);
+            if (screenCaptureSourceDropdown != null)
+                screenCaptureSourceDropdown.onValueChanged.RemoveListener(OnScreenCaptureSourceChanged);
+            if (screenCaptureUrlInputField != null)
+                screenCaptureUrlInputField.onEndEdit.RemoveListener(OnScreenCaptureSourceTextChanged);
+            if (screenCaptureIntervalInputField != null)
+                screenCaptureIntervalInputField.onEndEdit.RemoveListener(OnScreenCaptureSourceTextChanged);
             if (periodicToggle != null)
                 periodicToggle.onValueChanged.RemoveListener(OnPeriodicToggleChanged);
             if (feedToggle != null)
@@ -993,6 +1025,111 @@ namespace CyanNook.UI
         }
 
         // ─────────────────────────────────────
+        // 表示面の映像の取得元（URL）
+        // ─────────────────────────────────────
+
+        // ドロップダウンの並びは DisplaySourceMode の値順
+        private static readonly System.Collections.Generic.List<string> DisplaySourceOptions =
+            new System.Collections.Generic.List<string> { "Device", "URL (Snapshot)", "URL (MJPEG)" };
+
+        private void InitializeDisplaySourceUI()
+        {
+            if (webCamDisplayController != null)
+            {
+                InitSourceDropdown(webCamSourceDropdown, webCamDisplayController.sourceMode, OnWebCamSourceChanged);
+                InitSourceText(webCamUrlInputField, webCamDisplayController.sourceUrl, OnWebCamSourceTextChanged);
+                InitSourceText(webCamIntervalInputField,
+                    webCamDisplayController.urlSnapshotInterval.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture),
+                    OnWebCamSourceTextChanged);
+            }
+
+            if (screenCaptureDisplayController != null)
+            {
+                InitSourceDropdown(screenCaptureSourceDropdown, screenCaptureDisplayController.sourceMode, OnScreenCaptureSourceChanged);
+                InitSourceText(screenCaptureUrlInputField, screenCaptureDisplayController.sourceUrl, OnScreenCaptureSourceTextChanged);
+                InitSourceText(screenCaptureIntervalInputField,
+                    screenCaptureDisplayController.urlSnapshotInterval.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture),
+                    OnScreenCaptureSourceTextChanged);
+            }
+        }
+
+        private static void InitSourceDropdown(TMP_Dropdown dropdown, DisplaySourceMode mode, UnityEngine.Events.UnityAction<int> onChanged)
+        {
+            if (dropdown == null) return;
+            dropdown.ClearOptions();
+            dropdown.AddOptions(DisplaySourceOptions);
+            dropdown.SetValueWithoutNotify(Mathf.Clamp((int)mode, 0, DisplaySourceOptions.Count - 1));
+            dropdown.onValueChanged.AddListener(onChanged);
+        }
+
+        private static void InitSourceText(TMP_InputField field, string value, UnityEngine.Events.UnityAction<string> onEndEdit)
+        {
+            if (field == null) return;
+            field.SetTextWithoutNotify(value ?? "");
+            field.onEndEdit.AddListener(onEndEdit);
+        }
+
+        /// <summary>入力欄の秒数を読む（不正値は現在値のまま、0.5秒未満は0.5秒に補正して書き戻す）</summary>
+        private static float ReadInterval(TMP_InputField field, float current)
+        {
+            if (field == null) return current;
+            float value = current;
+            if (float.TryParse(field.text, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float parsed))
+            {
+                value = Mathf.Max(0.5f, parsed);
+            }
+            field.SetTextWithoutNotify(value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture));
+            return value;
+        }
+
+        private void OnWebCamSourceChanged(int _) => ApplyWebCamSource();
+        private void OnWebCamSourceTextChanged(string _) => ApplyWebCamSource();
+
+        private void ApplyWebCamSource()
+        {
+            if (webCamDisplayController == null) return;
+            var mode = webCamSourceDropdown != null
+                ? (DisplaySourceMode)webCamSourceDropdown.value
+                : webCamDisplayController.sourceMode;
+            string url = webCamUrlInputField != null ? webCamUrlInputField.text : webCamDisplayController.sourceUrl;
+            float interval = ReadInterval(webCamIntervalInputField, webCamDisplayController.urlSnapshotInterval);
+
+            webCamDisplayController.SetSource(mode, url, interval);
+            Debug.Log($"[LLMSettingsPanel] WebCam source: {mode}, interval={interval:F1}s");
+        }
+
+        private void OnScreenCaptureSourceChanged(int _) => ApplyScreenCaptureSource();
+        private void OnScreenCaptureSourceTextChanged(string _) => ApplyScreenCaptureSource();
+
+        private void ApplyScreenCaptureSource()
+        {
+            if (screenCaptureDisplayController == null) return;
+            var mode = screenCaptureSourceDropdown != null
+                ? (DisplaySourceMode)screenCaptureSourceDropdown.value
+                : screenCaptureDisplayController.sourceMode;
+            string url = screenCaptureUrlInputField != null ? screenCaptureUrlInputField.text : screenCaptureDisplayController.sourceUrl;
+            float interval = ReadInterval(screenCaptureIntervalInputField, screenCaptureDisplayController.urlSnapshotInterval);
+
+            screenCaptureDisplayController.SetSource(mode, url, interval);
+
+            // 画面共有に戻すと停止する（共有ダイアログが要るため自動では始めない）。トグル表示と保存値を合わせる
+            if (screenCaptureToggle != null && screenCaptureToggle.isOn && !screenCaptureDisplayController.IsPlaying)
+            {
+                screenCaptureToggle.SetIsOnWithoutNotify(false);
+                PlayerPrefs.SetInt(PrefKey_ScreenCapture, 0);
+                PlayerPrefs.Save();
+            }
+            UpdateScreenCapturePreview();
+            if (screenCaptureDisplayController.IsPlaying && _screenCapturePreviewRetryCoroutine == null)
+            {
+                _screenCapturePreviewRetryCoroutine = StartCoroutine(RetryScreenCapturePreview());
+            }
+
+            Debug.Log($"[LLMSettingsPanel] ScreenCapture source: {mode}, interval={interval:F1}s");
+        }
+
+        // ─────────────────────────────────────
         // 画面キャプチャ
         // ─────────────────────────────────────
 
@@ -1057,10 +1194,10 @@ namespace CyanNook.UI
                 if (tex != null)
                 {
                     screenCapturePreviewImage.texture = tex;
-                    // PC: ブラウザCanvasのY軸反転を補正。モバイル: WebCamTextureは反転不要
-                    screenCapturePreviewImage.uvRect = screenCaptureDisplayController.IsMobileMode
-                        ? new Rect(0, 0, 1, 1)
-                        : new Rect(0, 1, 1, -1);
+                    // PC: ブラウザCanvasのY軸反転を補正。モバイル: WebCamTextureは反転不要。URLは取得方式次第
+                    screenCapturePreviewImage.uvRect = screenCaptureDisplayController.PreviewFlipY
+                        ? new Rect(0, 1, 1, -1)
+                        : new Rect(0, 0, 1, 1);
                     screenCapturePreviewImage.gameObject.SetActive(true);
                     return;
                 }
@@ -1070,7 +1207,8 @@ namespace CyanNook.UI
 
         private System.Collections.IEnumerator RetryScreenCapturePreview()
         {
-            int maxRetries = 20;
+            // URL の映像は最初の取得がタイムアウト（10秒）してから2回目で映ることもあるため長めに待つ
+            int maxRetries = 40;
             int retryCount = 0;
 
             while (retryCount < maxRetries)
@@ -1084,9 +1222,9 @@ namespace CyanNook.UI
                     if (tex != null && screenCapturePreviewImage != null)
                     {
                         screenCapturePreviewImage.texture = tex;
-                        screenCapturePreviewImage.uvRect = screenCaptureDisplayController.IsMobileMode
-                            ? new Rect(0, 0, 1, 1)
-                            : new Rect(0, 1, 1, -1);
+                        screenCapturePreviewImage.uvRect = screenCaptureDisplayController.PreviewFlipY
+                            ? new Rect(0, 1, 1, -1)
+                            : new Rect(0, 0, 1, 1);
                         screenCapturePreviewImage.gameObject.SetActive(true);
                         Debug.Log("[LLMSettingsPanel] Screen capture preview initialized");
                         _screenCapturePreviewRetryCoroutine = null;

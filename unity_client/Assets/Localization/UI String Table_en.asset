@@ -319,6 +319,18 @@ MonoBehaviour:
     m_Localized: min (0 = unlimited)
     m_Metadata:
       m_Items: []
+  - m_Id: 78530568394891264
+    m_Localized: WebCam Source
+    m_Metadata:
+      m_Items: []
+  - m_Id: 78530568415862784
+    m_Localized: Screen Source
+    m_Metadata:
+      m_Items: []
+  - m_Id: 78530568415862785
+    m_Localized: Interval (sec)
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

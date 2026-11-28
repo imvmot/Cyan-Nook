@@ -2838,6 +2838,50 @@ Quad に Unlit マテリアルで表示
 5. LLM設定パネルの Screen Capture トグルで ON/OFF 可能
 6. カメラプレビュートグルOFF時は共有画面プレビューも連動して非表示になる
 
+### 表示面の URL 映像（UrlImageSource）
+
+WebCam / 画面共有の表示面（Quad）に、Webカメラ・画面共有の代わりに **URL の画像**を映す（v0.7）。
+Home Assistant のカメラ（`/api/camera_proxy/...`）、自宅のネットワークカメラ、公開カメラの静止画などを
+部屋の中に「窓」や「モニター」として置く用途。表示面ごとに取得元を選べる。
+
+| 取得元（`DisplaySourceMode`） | 値 | 方式 |
+|---|---|---|
+| `Device` | 0 | 従来どおり（WebCam / 画面共有・モバイルは背面カメラ） |
+| `UrlSnapshot` | 1 | `UnityWebRequest` で静止画を取得 → `Texture2D.LoadImage`。`urlSnapshotInterval` 秒ごとに取り直す（下限 0.5 秒）。エディタ / WebGL 共通 |
+| `UrlMjpeg` | 2 | WebGL: `UrlImage.jslib` がブラウザの `img` 要素で MJPEG を受け、canvas → `getImageData` → `LoadRawTextureData`（画面共有と同じ受け渡し、上下反転あり、`maxWidth`×`maxHeight`＝既定 640×480 に縮小。取得エラー時は 3 秒後に繋ぎ直す。CORS で読めない場合は繋ぎ直さない。エラーにならず止まったストリームは表示の OFF→ON で繋ぎ直す）。エディタ: `DownloadHandlerScript` で受信データから JPEG（FFD8〜FFD9）を切り出して `LoadImage`。0.1 秒ごとに最新の1枚を反映、切断時は 3 秒後に繋ぎ直す |
+
+- `UrlImageSource` は表示面の GameObject に実行時に追加される（`WebCamDisplayController` / `ScreenCaptureDisplayController` が
+  **`Awake`** で GetComponent→無ければ AddComponent。設定の復元も `Awake` で行い、設定パネルの `Start` が先に走っても保存値が見えるようにする）。最初の画像が届いた時点で Renderer を表示する（届く前の白や前回の映像を出さない）
+- 各コントローラーの `SetSource(mode, url, interval)` で設定・保存。**値が変わらなければ何もしない**（入力欄はフォーカスが
+  外れただけで onEndEdit が来るため、画面共有中に止めたり表示し直してちらついたりしないように）。従来の取得元のまま URL・間隔だけ
+  変わった場合も表示は触らない。表示したい状態（`_wantPlaying`＝Start〜Stop の間。URL 未入力で何も映っていない時も保持）なら
+  新しい取得元で表示し直す（URL を後から入力した場合もここで表示が始まる）。画面共有に戻す場合は共有ダイアログが要るため停止だけし、
+  パネルのトグルを OFF に揃える。
+  `IsPlaying` は URL の映像の取得中も true。画面共有のプレビューは `PreviewFlipY` で反転を切り替える
+- URL モードは共有ダイアログやカメラ許可が要らないため、トグル ON のまま再起動すれば自動で表示を再開する
+- **URL の映像は LLM へ別送りしない**。部屋の中でキャラクターの視界に入った時だけ、キャラクター視点の画像
+  （Vision・フィードの camera.jpg）に写る（Vision System 参照）
+- **CORS と認証**: ブラウザは別サイトの画像を CORS の許可が無いと読めない（MJPEG は canvas が汚染されて `getImageData` が失敗、
+  status=-2 で警告）。Home Assistant はトークンも必要。そのため**自前の nginx で中継し、CORS ヘッダとトークンを中継側で付ける**運用を前提にする
+  （`examples/feed-server/nginx-cam.conf.template` + `docker-compose.cam.yml` + `.env`。トークンはサーバーの `.env` にだけ置き、
+  Cyan-Nook には認証の要らない中継 URL だけを入れる＝設定のエクスポートに秘密が残らない）
+- 任意の Web ページ（YouTube 等）は映せない（ブラウザの仕組み上、他サイトのページや埋め込み動画の中身は読めない。
+  必要なら中継側で定期スクリーンショットを撮って静止画として配る）
+- 静止画の取得には **Cache-Control 等のリクエストヘッダを付けない**（WebGL ではブラウザが CORS の事前確認 OPTIONS を送るようになり、
+  GET だけを許可した中継に拒否される）。キャッシュ避けは `_cb` クエリと中継側の `Cache-Control: no-store`。
+  止める時は通信中のリクエストを `Abort`＋`Dispose`（`StopCoroutine` は using の後始末を走らせないため）
+- テクスチャは静止画（`LoadImage` で RGB24 等に変わる）と MJPEG（RGBA32）で使い回すため、MJPEG 側はサイズと形式の両方を見て作り直す
+- 静止画は `LoadImage` が元の解像度のままテクスチャを作るため、大きい画像はメモリを使う。Home Assistant は `?width=640` で縮小できる
+- 失敗のログは「失敗→回復」の切り替わりだけ出す（取り直しのたびに警告を連発しない）
+- **UNITYROOM_BUILD では封鎖**（`StartWebCam` / `StartCapture` 自体が封鎖済み。設定欄 `LLMDisplaySourcePanel` も `hideOnUnityroomBuild` で非表示）
+
+**UI**: LLM 設定パネルの `LLMDisplaySourcePanel`（API 設定の直下）。WebCam表示 / 画面共有表示それぞれに
+取得元ドロップダウン（Device / URL (Snapshot) / URL (MJPEG)）・URL・更新間隔(秒)。変更は即時に反映・保存。
+表示の ON/OFF は従来の WebCam / 画面共有トグル。
+
+**PlayerPrefs キー（SettingsExporter対象）**: `llm_webCamSource` / `llm_webCamUrl` / `llm_webCamUrlInterval` /
+`llm_screenCaptureSource` / `llm_screenCaptureUrl` / `llm_screenCaptureUrlInterval`
+
 ### 自律リクエスト（IdleChat）
 
 ユーザーの入力がない時間が一定を超えたら、LLMに自動でリクエストを送り、キャラクターが自発的に話しかけてくる機能。

@@ -295,6 +295,18 @@ MonoBehaviour:
     m_Localized: "\u5206\uFF080\u3067\u7121\u5236\u9650\uFF09"
     m_Metadata:
       m_Items: []
+  - m_Id: 78530568394891264
+    m_Localized: "WebCam\u8868\u793A"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 78530568415862784
+    m_Localized: "\u753B\u9762\u5171\u6709\u8868\u793A"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 78530568415862785
+    m_Localized: "\u66F4\u65B0\u9593\u9694(\u79D2)"
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

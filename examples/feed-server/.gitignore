@@ -1,0 +1,5 @@
+# カメラ中継の秘密 (Home Assistant のトークン等)
+.env
+
+# フィードの受け渡しデータ
+feed-data/
