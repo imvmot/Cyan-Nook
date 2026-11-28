@@ -13,20 +13,20 @@ namespace CyanNook.Core
         /// <summary>Vision: キャラクターカメラのプレビュー常時レンダリング（LLMSettingsPanel / CharacterCameraController）</summary>
         public const string CameraPreview = "llm_cameraPreview";
 
-        /// <summary>Vision: WebCam入力（LLMSettingsPanel / WebCamDisplayController）</summary>
+        /// <summary>旧: WebCam の ON/OFF（v0.7 でディスプレイ設定に統合。DisplaySurfaceController が引き継ぎにだけ読む）</summary>
         public const string WebCam = "llm_webCam";
 
-        /// <summary>Vision: 画面キャプチャ（LLMSettingsPanel / ScreenCaptureDisplayController）</summary>
+        /// <summary>旧: 画面共有の ON/OFF（v0.7 でディスプレイ設定に統合。DisplaySurfaceController が引き継ぎにだけ読む）</summary>
         public const string ScreenCapture = "llm_screenCapture";
 
-        /// <summary>表示面の映像の取得元（DisplaySourceMode: 0=従来, 1=URL静止画, 2=URL MJPEG）・URL・静止画の取り直し間隔（秒）。
-        /// WebCamDisplayController / ScreenCaptureDisplayController が保存・復元</summary>
-        public const string WebCamSource = "llm_webCamSource";
-        public const string WebCamUrl = "llm_webCamUrl";
-        public const string WebCamUrlInterval = "llm_webCamUrlInterval";
-        public const string ScreenCaptureSource = "llm_screenCaptureSource";
-        public const string ScreenCaptureUrl = "llm_screenCaptureUrl";
-        public const string ScreenCaptureUrlInterval = "llm_screenCaptureUrlInterval";
+        /// <summary>ディスプレイ1/2 に映すもの（DisplaySourceMode: 0=OFF, 1=WebCam, 2=画面共有, 3=URL静止画, 4=URL MJPEG）・
+        /// URL・静止画の取り直し間隔（秒）。DisplaySurfaceController が保存・復元</summary>
+        public const string Display1Source = "llm_display1Source";
+        public const string Display1Url = "llm_display1Url";
+        public const string Display1UrlInterval = "llm_display1UrlInterval";
+        public const string Display2Source = "llm_display2Source";
+        public const string Display2Url = "llm_display2Url";
+        public const string Display2UrlInterval = "llm_display2UrlInterval";
 
         /// <summary>IdleChat: 自律メッセージのプロンプト（LLMSettingsPanel / IdleChatController）</summary>
         public const string IdleChatMessage = "idleChat_message";

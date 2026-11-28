@@ -2667,220 +2667,93 @@ LLMClient.SendRequest/SendStreamingRequest(imagesBase64)
 ILLMProvider 実装がAPI固有フォーマットに変換
 ```
 
-### WebCam Display（ユーザー映像表示）
+### ディスプレイ1 / 2（部屋の中の表示面）
 
-ユーザーPCのWebカメラ映像を3Dシーン内のQuadに表示し、キャラクターカメラ経由でLLMがユーザーの姿を認識できるようにする。
+部屋の中の2枚の Quad（`Display1` / `Display2`）に、WebCam・画面共有・URL の映像のどれかを映す（v0.7 で
+旧「WebCam 表示」「画面共有表示」を統合）。映した映像は LLM へ別送りせず、キャラクターカメラの視界に
+入った時だけ見える（Vision System 参照）。
 
-#### WebCamDisplayController
+#### DisplaySurfaceController
 
-namespace: `CyanNook.Core`
+namespace: `CyanNook.Core`。各 Quad（MeshRenderer）にアタッチ。`displayIndex`（1 / 2）で保存キーと UI を対応させる。
 
-Quadオブジェクト（MeshRenderer）にアタッチして使用する。
-
-| フィールド | 型 | デフォルト | 説明 |
-|-----------|-----|---------|------|
-| `deviceName` | `string` | `""` | 使用するWebカメラデバイス名（空欄=デフォルト） |
-| `requestedWidth` | `int` | `640` | 要求解像度（幅） |
-| `requestedHeight` | `int` | `480` | 要求解像度（高さ） |
-| `requestedFPS` | `int` | `30` | 要求フレームレート |
-| `mirrorHorizontal` | `bool` | `true` | 映像を水平反転（フロントカメラ用） |
-| `autoPlay` | `bool` | `true` | 起動時に自動再生 |
-
-| メソッド | 説明 |
-|---------|------|
-| `StartWebCam()` | Webカメラを起動してQuadに表示開始 |
-| `StopWebCam()` | Webカメラを停止、Rendererを無効化 |
-| `IsPlaying` (property) | 再生中かどうか |
-
-**Unity Lifecycle:**
-- **Start()**: `LoadSettings()` で PlayerPrefs から `llm_webCam` を読み込み `autoPlay` を復元。`autoPlay=true` の場合は自動的に `StartWebCam()` を呼び出し
-
-**PlayerPrefs キー:**
-- `llm_webCam` (int): WebCam表示ON/OFF（1=ON, 0=OFF）
-
-#### 映像の流れ
-
-```
-ユーザーPC の Webカメラ
-    ↓ WebCamTexture
-Quad (3Dシーン内) に Unlit マテリアルで表示
-    ↓ シーンの一部として存在
-CharacterCameraController が Head ボーンからシーンをレンダリング
-    ↓ RenderTexture → base64 JPEG
-ChatManager → LLMClient → Provider
-    ↓
-LLM がキャラクター視点画像（Webカメラ映像含む）を認識
-```
-
-#### シーンセットアップ（デザイナー作業）
-
-1. Quad を作成し、メインカメラ付近（キャラクターの正面方向）に配置
-2. WebCamDisplayController を Quad に追加
-3. UIController の `webCamDisplayController` に Quad をドラッグ＆ドロップ
-4. DebugUI の WebCam トグルで ON/OFF 可能
-
-#### 水平反転（ミラー）
-
-フロントカメラは左右反転した映像を返すため、`material.mainTextureScale.x = -1` でUVを反転し自然な見た目にする。`mirrorHorizontal` で切替可能。
-
-### Screen Capture Display（デスクトップ画面表示）
-
-ユーザーのデスクトップ画面（またはウィンドウ）を3Dシーン内のQuadに表示する。
-共有画面の画像を LLM に別送りする機能は v0.7 で廃止（キャラクターカメラに映った時だけ見える。Vision System参照）。
-
-PC: ブラウザの Screen Capture API（`getDisplayMedia()`）を使用。
-モバイル: Screen Capture APIが非対応のため、背面カメラ（`WebCamTexture`）に自動フォールバック。
-`Application.isMobilePlatform`で判定し、同一コンポーネント内でモードを切り替える。
-
-#### ScreenCaptureDisplayController
-
-namespace: `CyanNook.Core`
-
-Quadオブジェクト（MeshRenderer）にアタッチして使用する。
-
-| フィールド | 型 | デフォルト | 説明 |
-|-----------|-----|---------|------|
-| `maxWidth` | `int` | `640` | キャプチャ解像度の最大幅 |
-| `maxHeight` | `int` | `480` | キャプチャ解像度の最大高さ |
-| `autoPlay` | `bool` | `false` | 起動時に自動再生（前回の設定を復元） |
-
-| メソッド | 説明 |
-|---------|------|
-| `StartCapture()` | PC: ブラウザの画面共有ダイアログを表示。モバイル: 背面カメラを起動 |
-| `StopCapture()` | キャプチャ/カメラを停止、Rendererを無効化 |
-| `IsPlaying` (property) | キャプチャ/カメラが動作中かどうか |
-| `IsMobileMode` (property) | モバイルデバイスかどうか（背面カメラモード） |
-| `GetTexture()` | キャプチャ用Texture2Dを返す（UIプレビュー用） |
-
-**Unity Lifecycle:**
-- **Start()**: `LoadSettings()` で PlayerPrefs から `llm_screenCapture` を読み込み `autoPlay` を復元。`autoPlay=true` の場合は自動的に `StartCapture()` を呼び出し
-- **Update()**: キャプチャ開始待機中はjslib側の状態をポーリングして検知（SendMessageフォールバック）。キャプチャ中はjslibからフレームデータを取得し `Texture2D` に書き込み
-
-**PlayerPrefs キー:**
-- `llm_screenCapture` (int): Screen Capture表示ON/OFF（1=ON, 0=OFF）
-
-#### jslib プラグイン（ScreenCapture.jslib）
-
-| 関数 | 説明 |
-|------|------|
-| `ScreenCapture_Start(maxW, maxH, objName, methodName)` | `getDisplayMedia()` で画面共有開始。結果をSendMessageで通知（※非同期コールバックのため届かない場合あり、C#側でポーリングフォールバックあり） |
-| `ScreenCapture_Stop()` | ストリーム停止、リソース解放 |
-| `ScreenCapture_IsCapturing()` | キャプチャ中なら1 |
-| `ScreenCapture_IsFrameReady()` | 新フレームが利用可能なら1 |
-| `ScreenCapture_GetWidth/Height()` | 実際のキャプチャ解像度 |
-| `ScreenCapture_UpdateBuffer()` | フレームデータをjslib内部バッファ（`_malloc`確保）に書き込み。1=成功, 0=フレームなし |
-| `ScreenCapture_GetBufferPtr()` | 内部バッファのポインタを返す（Unity側で`LoadRawTextureData(IntPtr)`に使用） |
-| `ScreenCapture_GetBufferSize()` | 内部バッファのサイズ（バイト）を返す |
-
-#### jslib プラグイン（MobileCamera.jslib）
-
-モバイル背面カメラ検索用。`enumerateDevices()`でカメラ一覧を取得し、ラベルから背面カメラを特定する。
-
-| 関数 | 説明 |
-|------|------|
-| `MobileCamera_FindRearCamera()` | 背面カメラの非同期検索を開始。権限未付与時は`getUserMedia(facingMode: ideal: environment)`で権限取得後に再列挙 |
-| `MobileCamera_IsReady()` | 検索結果が準備できたか（0=pending, 1=ready） |
-| `MobileCamera_GetLabel()` | 検索結果のデバイスラベルを返す（UTF8文字列、`_malloc`確保。空文字=見つからず） |
-
-**背面カメラ検索ロジック:**
-1. `enumerateDevices()`でvideoinputデバイスを列挙
-2. ラベルが空（権限未付与）→ `getUserMedia(facingMode: ideal: environment)`で権限取得 → 再列挙
-3. ラベルに "back"/"rear"/"背面"/"environment" を含むデバイスを優先
-4. 見つからなければ "front"/"前面"/"user"/"selfie" を含まないデバイスを選択
-
-**処理フロー（PC、ScreenCapture.jslib）:**
-```
-getDisplayMedia() → <video> 要素 → requestAnimationFrame ループ
-    ↓ canvas.drawImage()
-<canvas> でフレーム描画 → getImageData()
-    ↓ HEAPU8.set()
-jslib 内部バッファ（_malloc 確保、RGBA）に書き込み
-    ↓ ScreenCapture_GetBufferPtr() でポインタ取得
-Texture2D.LoadRawTextureData(IntPtr, size) → Texture2D.Apply()
-    ↓
-Quad に Unlit マテリアルで表示
-```
-
-#### 制約・注意事項
-
-- **WebGL専用**: `getDisplayMedia()` はブラウザAPIのためWebGLビルドでのみ動作
-- **ユーザー許可が毎回必要**: ブラウザの画面共有ダイアログでユーザーが選択する（プログラムから直接指定不可）
-- **選択可能なソース**: 画面全体 / ウィンドウ / ブラウザタブ（ブラウザ依存）
-- **ブラウザ側からの停止**: ユーザーがブラウザUIで共有を停止した場合、`OnScreenCaptureStopped` コールバックで検知
-- **SendMessageフォールバック**: jslib内の二重非同期コールバック（Promise `.then()` → `loadedmetadata` イベント）内からの `SendMessage` がUnity側に届かない場合があるため、C#側の `Update()` で `ScreenCapture_IsCapturing()` をポーリングして検知する仕組みを併用
-- **モバイル自動フォールバック**: `Application.isMobilePlatform`で検出し、背面カメラ（`WebCamTexture`）に切り替え。
-  LLMSettingsPanelのトグルラベルもプラットフォームに応じて切替えるが、**テキスト書き換えではなく GameObject 切替方式**を採用（LocalizeStringEvent によるローカライズを維持するため）。
-  - Inspector で `screenCaptureLabelDesktop` と `screenCaptureLabelMobile` の2つの GameObject を割当て
-  - 各 GameObject に LocalizeStringEvent を設定し、それぞれ別の Localization Key を参照（例: `llm.screenCapture` / `llm.rearCamera`）
-  - `InitializeScreenCaptureToggle()` で `IsMobileMode` に応じて `SetActive` を切替
-  - トグル内ラベルにしたい場合は両 GameObject を Toggle の子として配置する
-
-  背面カメラの特定にはMobileCamera.jslibの`enumerateDevices()`を使用。
-  カメラ権限未付与時は`getUserMedia(facingMode: ideal: environment)`で権限取得後に再列挙。
-  結果はC#側でポーリング取得（iOS WebGLではSendMessageが非同期コールバックから届かないため）。
-  プレビューはWebCamTextureを直接RawImageに割り当て（自動更新、Y軸反転不要）
-
-#### Y軸反転補正
-
-ブラウザCanvas（`getImageData()`）のY座標系はUnity Texture2Dと逆のため、2箇所で補正が必要:
-
-| 用途 | PC（ScreenCapture） | モバイル（WebCamTexture） |
-|------|---------------------|------------------------|
-| 3Dシーン表示（Quad） | `mainTextureScale = (1, -1)` + `offset = (0, 1)` | `mainTextureScale = (1, 1)`（反転不要） |
-| UIプレビュー（RawImage） | `uvRect = (0, 1, 1, -1)` | `uvRect = (0, 0, 1, 1)`（反転不要） |
-
-#### シーンセットアップ（デザイナー作業）
-
-1. Quad を作成し、部屋内に配置（WebCam用Quadとは別のオブジェクト）
-2. ScreenCaptureDisplayController を Quad に追加
-3. LLMSettingsPanel の `screenCaptureDisplayController` に Quad をドラッグ＆ドロップ
-4. LLM設定パネルに RawImage を追加し、`LLMSettingsPanel.screenCapturePreviewImage` にアサイン
-5. LLM設定パネルの Screen Capture トグルで ON/OFF 可能
-6. カメラプレビュートグルOFF時は共有画面プレビューも連動して非表示になる
-
-### 表示面の URL 映像（UrlImageSource）
-
-WebCam / 画面共有の表示面（Quad）に、Webカメラ・画面共有の代わりに **URL の画像**を映す（v0.7）。
-Home Assistant のカメラ（`/api/camera_proxy/...`）、自宅のネットワークカメラ、公開カメラの静止画などを
-部屋の中に「窓」や「モニター」として置く用途。表示面ごとに取得元を選べる。
-
-| 取得元（`DisplaySourceMode`） | 値 | 方式 |
+| 映すもの（`DisplaySourceMode`） | 値 | 方式 |
 |---|---|---|
-| `Device` | 0 | 従来どおり（WebCam / 画面共有・モバイルは背面カメラ） |
-| `UrlSnapshot` | 1 | `UnityWebRequest` で静止画を取得 → `Texture2D.LoadImage`。`urlSnapshotInterval` 秒ごとに取り直す（下限 0.5 秒）。エディタ / WebGL 共通 |
-| `UrlMjpeg` | 2 | WebGL: `UrlImage.jslib` がブラウザの `img` 要素で MJPEG を受け、canvas → `getImageData` → `LoadRawTextureData`（画面共有と同じ受け渡し、上下反転あり、`maxWidth`×`maxHeight`＝既定 640×480 に縮小。取得エラー時は 3 秒後に繋ぎ直す。CORS で読めない場合は繋ぎ直さない。エラーにならず止まったストリームは表示の OFF→ON で繋ぎ直す）。エディタ: `DownloadHandlerScript` で受信データから JPEG（FFD8〜FFD9）を切り出して `LoadImage`。0.1 秒ごとに最新の1枚を反映、切断時は 3 秒後に繋ぎ直す |
+| `Off` | 0 | 何も映さない（Renderer 無効＝視界の一覧にも出ない） |
+| `WebCam` | 1 | `WebCamTexture`（`webCamDeviceName` 空欄=既定のカメラ、`mirrorWebCam` で水平反転） |
+| `ScreenCapture` | 2 | PC: ブラウザの `getDisplayMedia`（`ScreenCapture.jslib`、canvas → `LoadRawTextureData`、上下反転、`captureMaxWidth`×`captureMaxHeight`）。モバイル: 背面カメラ（`MobileCamera.jslib` の enumerateDevices で検索 → `WebCamTexture`、5 秒でタイムアウトして既定のカメラ） |
+| `UrlSnapshot` | 3 | `UrlImageSource`（静止画を定期取得。下記） |
+| `UrlMjpeg` | 4 | `UrlImageSource`（MJPEG。下記） |
 
-- `UrlImageSource` は表示面の GameObject に実行時に追加される（`WebCamDisplayController` / `ScreenCaptureDisplayController` が
-  **`Awake`** で GetComponent→無ければ AddComponent。設定の復元も `Awake` で行い、設定パネルの `Start` が先に走っても保存値が見えるようにする）。最初の画像が届いた時点で Renderer を表示する（届く前の白や前回の映像を出さない）
-- 各コントローラーの `SetSource(mode, url, interval)` で設定・保存。**値が変わらなければ何もしない**（入力欄はフォーカスが
-  外れただけで onEndEdit が来るため、画面共有中に止めたり表示し直してちらついたりしないように）。従来の取得元のまま URL・間隔だけ
-  変わった場合も表示は触らない。表示したい状態（`_wantPlaying`＝Start〜Stop の間。URL 未入力で何も映っていない時も保持）なら
-  新しい取得元で表示し直す（URL を後から入力した場合もここで表示が始まる）。画面共有に戻す場合は共有ダイアログが要るため停止だけし、
-  パネルのトグルを OFF に揃える。
-  `IsPlaying` は URL の映像の取得中も true。画面共有のプレビューは `PreviewFlipY` で反転を切り替える
-- URL モードは共有ダイアログやカメラ許可が要らないため、トグル ON のまま再起動すれば自動で表示を再開する
-- **URL の映像は LLM へ別送りしない**。部屋の中でキャラクターの視界に入った時だけ、キャラクター視点の画像
-  （Vision・フィードの camera.jpg）に写る（Vision System 参照）
-- **CORS と認証**: ブラウザは別サイトの画像を CORS の許可が無いと読めない（MJPEG は canvas が汚染されて `getImageData` が失敗、
-  status=-2 で警告）。Home Assistant はトークンも必要。そのため**自前の nginx で中継し、CORS ヘッダとトークンを中継側で付ける**運用を前提にする
+- **WebCam と画面共有は2つのディスプレイで同時には選べない**（機器・共有ストリームが1つしか無いため。
+  `TrySetSource` が拒否して false を返し、設定パネルはドロップダウンを元に戻して警告を4秒表示する）。
+  起動時に保存値で重なっていた場合（Import 等）は番号の大きいディスプレイを OFF にする
+- `TrySetSource(mode, url, interval)` で設定・保存・反映。値が変わらなければ何もしない（入力欄は
+  フォーカスが外れただけで onEndEdit が来るため）。URL・間隔の変更は URL を映している時だけ表示し直す
+- 画面共有（PC）はブラウザの共有ダイアログが要るため、起動時の自動開始は失敗することがある。開始失敗・
+  ダイアログのキャンセル・ブラウザ側での共有停止のいずれでも `Off` に戻して保存し、`OnSourceModeChanged`
+  で設定パネルの表示を合わせる（モバイルの背面カメラと WebCam・URL は起動時にそのまま再開する）
+- jslib のコールバック（`OnScreenCaptureStartResult` / `OnScreenCaptureStopped`）は SendMessage で GameObject 名に
+  届くため、Quad の名前は一意にする（`Display1` / `Display2`）
+- `ScreenCapture.jslib` は開始の世代（`generation`、`ScreenCapture_Stop` で進む）を持ち、共有ダイアログの返事が古い開始の
+  ものなら共有をすぐ止めて通知もしない（ダイアログ表示中に OFF 等へ切り替えた後でユーザーが画面を選ぶと、誰にも
+  止められない共有が残るため）。ブラウザ側の停止通知（ended）は最後に開始した GameObject（`objName`）へ送る
+- 起動時の重なりは「自分より番号の小さいディスプレイが使用中」の時だけ自分を OFF にする（2つの `Start` の順番は決まっていないため）。
+  OFF にした時は `OnSourceModeChanged` で設定パネルに知らせる。設定パネルは `OnDisable` で警告表示とプレビュー再試行の状態を片付ける
+- **LLM への説明**: `SceneObjectDescriptor` の名前を「ディスプレイN」、説明を映すものに合わせて書き換える
+  （Webカメラの映像 / 共有したPCの画面 / スマホの背面カメラの映像 / ネットワークカメラの映像）
+- 設定の復元と `UrlImageSource` の追加は `Awake`（設定パネルの `Start` が先に走っても保存値が見えるように）
+- **UNITYROOM_BUILD では封鎖**（`Start` で `Off` に固定し、`TrySetSource` も OFF 以外を拒否。設定欄
+  `LLMDisplaySourcePanel` は `hideOnUnityroomBuild` で非表示）
+
+**PlayerPrefs キー（SettingsExporter対象）**: `llm_display1Source` / `llm_display1Url` / `llm_display1UrlInterval` /
+`llm_display2Source` / `llm_display2Url` / `llm_display2UrlInterval`。
+旧キー `llm_webCam` / `llm_screenCapture`（ON/OFF トグル）は、新キーが無い時の引き継ぎにだけ読む
+（ディスプレイ1 = 旧 WebCam の面、ディスプレイ2 = 旧 画面共有の面）。エクスポート対象からは外した
+
+**UI**: LLM 設定パネルの `LLMDisplaySourcePanel`（API 設定の直下）。ディスプレイ1 / 2 それぞれに、映すもの
+（OFF / WebCam / Screen Capture（モバイルは Rear Camera）/ URL (Snapshot) / URL (MJPEG)）・URL・更新間隔(秒)。
+変更は即時に反映・保存。旧 WebCam / 画面共有の ON/OFF トグルは削除した。
+画面共有のプレビュー（`screenCapturePreviewImage`）は、カメラプレビュー ON の時に画面共有を映しているディスプレイを表示する
+
+#### URL の映像（UrlImageSource）
+
+Home Assistant のカメラ（`/api/camera_proxy/...`）、自宅のネットワークカメラ、公開カメラの静止画などを
+部屋の中に「窓」や「モニター」として映す。`DisplaySurfaceController` が `Begin(url, mjpeg, interval, renderer)` で使う。
+
+- 静止画: `UnityWebRequest` で取得 → `Texture2D.LoadImage`。`urlSnapshotInterval` 秒ごとに取り直す（下限 0.5 秒）。エディタ / WebGL 共通
+- MJPEG: WebGL は `UrlImage.jslib` がブラウザの `img` 要素（DOM に付ける）で受け、canvas → `getImageData` →
+  `LoadRawTextureData`（上下反転、既定 640×480 に縮小、0.1 秒ごとに最新の1枚）。取得エラー時は 3 秒後に繋ぎ直す
+  （CORS で読めない場合は繋ぎ直さない。エラーにならず止まったストリームは映すものを切り替え直すと繋ぎ直す）。
+  エディタは `DownloadHandlerScript` で受信データから JPEG（FFD8〜FFD9）を切り出して `LoadImage`、切断時は 3 秒後に再接続
+- 最初の画像が届いた時点で Renderer を表示する（届く前の白や前回の映像を出さない）
+- 静止画の取得には **Cache-Control 等のリクエストヘッダを付けない**（WebGL ではブラウザが CORS の事前確認 OPTIONS を
+  送るようになり、GET だけを許可した中継に拒否される）。キャッシュ避けは `_cb` クエリと中継側の `Cache-Control: no-store`。
+  止める時は通信中のリクエストを `Abort`＋`Dispose`（`StopCoroutine` は using の後始末を走らせないため）
+- テクスチャは静止画（`LoadImage` で RGB24 等に変わる）と MJPEG（RGBA32）で使い回すため、MJPEG 側はサイズと形式の両方を見て作り直す
+- 静止画は `LoadImage` が元の解像度のままテクスチャを作るため、大きい画像はメモリを使う。Home Assistant は `?width=640` で縮小できる
+- 失敗のログは「失敗→回復」の切り替わりだけ出す
+- **CORS と認証**: ブラウザは別サイトの画像を CORS の許可が無いと読めない（MJPEG は canvas が汚染されて `getImageData` が失敗）。
+  Home Assistant はトークンも必要。そのため**自前の nginx で中継し、CORS ヘッダとトークンを中継側で付ける**運用を前提にする
   （`examples/feed-server/nginx-cam.conf.template` + `docker-compose.cam.yml` + `.env`。トークンはサーバーの `.env` にだけ置き、
   Cyan-Nook には認証の要らない中継 URL だけを入れる＝設定のエクスポートに秘密が残らない）
 - 任意の Web ページ（YouTube 等）は映せない（ブラウザの仕組み上、他サイトのページや埋め込み動画の中身は読めない。
   必要なら中継側で定期スクリーンショットを撮って静止画として配る）
-- 静止画の取得には **Cache-Control 等のリクエストヘッダを付けない**（WebGL ではブラウザが CORS の事前確認 OPTIONS を送るようになり、
-  GET だけを許可した中継に拒否される）。キャッシュ避けは `_cb` クエリと中継側の `Cache-Control: no-store`。
-  止める時は通信中のリクエストを `Abort`＋`Dispose`（`StopCoroutine` は using の後始末を走らせないため）
-- テクスチャは静止画（`LoadImage` で RGB24 等に変わる）と MJPEG（RGBA32）で使い回すため、MJPEG 側はサイズと形式の両方を見て作り直す
-- 静止画は `LoadImage` が元の解像度のままテクスチャを作るため、大きい画像はメモリを使う。Home Assistant は `?width=640` で縮小できる
-- 失敗のログは「失敗→回復」の切り替わりだけ出す（取り直しのたびに警告を連発しない）
-- **UNITYROOM_BUILD では封鎖**（`StartWebCam` / `StartCapture` 自体が封鎖済み。設定欄 `LLMDisplaySourcePanel` も `hideOnUnityroomBuild` で非表示）
 
-**UI**: LLM 設定パネルの `LLMDisplaySourcePanel`（API 設定の直下）。WebCam表示 / 画面共有表示それぞれに
-取得元ドロップダウン（Device / URL (Snapshot) / URL (MJPEG)）・URL・更新間隔(秒)。変更は即時に反映・保存。
-表示の ON/OFF は従来の WebCam / 画面共有トグル。
+#### 映像の流れ
 
-**PlayerPrefs キー（SettingsExporter対象）**: `llm_webCamSource` / `llm_webCamUrl` / `llm_webCamUrlInterval` /
-`llm_screenCaptureSource` / `llm_screenCaptureUrl` / `llm_screenCaptureUrlInterval`
+```
+WebCam / 画面共有 / URL の画像
+    ↓ テクスチャ
+Display1 / Display2 の Quad に Unlit マテリアルで表示（部屋の一部）
+    ↓
+CharacterCameraController が Head ボーンからシーンをレンダリング（視界に入った時だけ写る）
+    ↓ RenderTexture → base64 JPEG
+ChatManager → LLMClient → Provider（Vision）/ 外部アクションフィードの camera.jpg
+```
+
+ブラウザ canvas（`getImageData()`）由来のピクセル（PC の画面共有・WebGL の URL MJPEG）は Y 座標が Unity と逆のため、
+Quad は `mainTextureScale = (1, -1)` + `offset = (0, 1)`、プレビュー（RawImage）は `uvRect = (0, 1, 1, -1)` で補正する。
 
 ### 自律リクエスト（IdleChat）
 
@@ -4217,8 +4090,8 @@ LLM API設定、生成パラメータ、Vision、定期実行（IdleChat/Sleep/O
   - `cronAutoReloadInputField`: 自動リロード間隔（分）。0=無効
 - **External Action Feed**: 外部アクションフィード設定（詳細は「外部アクションフィード」節）
   - `feedToggle` / `feedDetailsGroup` / action購読URL / context・camera公開URL / 各間隔 / ヘルプボタン
-- **Web Cam**: `WebCamDisplayController` ON/OFF
-- **Screen Capture / Camera**: `ScreenCaptureDisplayController` ON/OFF（PC: 画面共有ダイアログ、モバイル: 背面カメラ。ラベルはモバイル時「Camera」に自動変更）
+- **ディスプレイ1 / 2**: 映すもの（OFF / WebCam / 画面共有（モバイルは背面カメラ）/ URL静止画 / URL MJPEG）・URL・更新間隔。
+  WebCam と画面共有を2つのディスプレイで同時に選ぶと拒否して警告（詳細は「ディスプレイ1 / 2」節）
 - **Save**: **LLM API設定（`llm_config`）の検証+適用+保存専用**
   - `LLMClient.SaveAndApplyConfig()` を呼ぶのみ
   - Vision/カメラ系トグル/MaxHistory/IdleChatメッセージ等の他項目は変更した瞬間に各ハンドラ/コントローラー側で即保存される（Saveボタンの対象外）
@@ -4240,14 +4113,14 @@ LLM API設定、生成パラメータ、Vision、定期実行（IdleChat/Sleep/O
 | `llm_useVision` | int | Vision機能ON/OFF（1=ON, 0=OFF） |
 | `llm_maxHistory` | int | 会話履歴最大保持数 |
 | `llm_cameraPreview` | int | カメラプレビュー表示ON/OFF（1=ON, 0=OFF） |
-| `llm_webCam` | int | WebCam表示ON/OFF（1=ON, 0=OFF） |
-| `llm_screenCapture` | int | Screen Capture表示ON/OFF（1=ON, 0=OFF） |
+| `llm_display1Source` / `llm_display2Source` | int | ディスプレイ1/2 に映すもの（DisplaySourceMode） |
+| `llm_display1Url` / `llm_display2Url` | string | URL の映像の URL |
+| `llm_display1UrlInterval` / `llm_display2UrlInterval` | float | URL 静止画の取り直し間隔（秒） |
 | `idleChat_message` | string | 自律リクエストメッセージ |
 | `conversation_history` | string | 会話履歴JSON（ChatManager管理。SaveHistory/LoadHistoryで保存・復元） |
 
 **設定の自己復元（各コントローラー）:**
-- **WebCamDisplayController**: `Start()` で `llm_webCam` を読み込み、`autoPlay` に反映
-- **ScreenCaptureDisplayController**: `Start()` で `llm_screenCapture` を読み込み、`autoPlay` に反映
+- **DisplaySurfaceController**: `Awake()` で `llm_displayNSource` 等を読み込む（無ければ旧 `llm_webCam` / `llm_screenCapture` から引き継ぐ）
 - **CharacterCameraController**: `SetVrmInstance()` で `llm_cameraPreview` を読み込み、`alwaysRender` に反映
 - **IdleChatController**: `LoadSettings()` で `idleChat_message` を読み込み、`idlePromptMessage` に反映
 - **SleepController**: `LoadSettings()` で `sleep_defaultDuration`, `sleep_minDuration`, `sleep_maxDuration`, `sleep_dreamInterval`, `sleep_dreamMessage`, `sleep_wakeUpMessage` を読み込み、各フィールドに反映
@@ -4460,7 +4333,7 @@ unityroom は **`Build` フォルダ4ファイル + `StreamingAssets` のみア�
 |---------|--------|---------|
 | Avatar | 4 | `avatar_vrmFileName`, `avatar_characterPrompt`, `avatar_responseFormat`, `avatar_responseFormatLocked` |
 | Camera | 4 | `camera_height`, `camera_lookAtEnabled`, `camera_minFov`, `camera_maxFov` |
-| LLM | 6 | `llm_config`, `llm_useVision`, `llm_maxHistory`, `llm_cameraPreview`, `llm_webCam`, `llm_screenCapture` |
+| LLM | 10 | `llm_config`, `llm_useVision`, `llm_maxHistory`, `llm_cameraPreview`, `llm_display1Source` 等（ディスプレイ1/2 の映すもの・URL・間隔 計6） |
 | 定期実行 | 1 | `periodic_enabled` |
 | IdleChat | 3 | `idleChatCooldown`, `idleChat_message`, `idleChatEnabled`（旧エクスポートのインポート互換用に残存） |
 | Cron Scheduler | 2 | `cronSchedulerEnabled`, `cronAutoReloadInterval` |
@@ -5010,8 +4883,8 @@ Face (VRM Expression) は Facial Timeline で制御（FacialTimelineData 設定�
 | `ActionCancelTrack/Clip` | キャンセル可能領域定義 + 遷移先Timeline管理 |
 | `LookAtTrack/Clip` | Timeline駆動の視線制御（Eye/Head/Chest、角度制限、補間フレーム設定） |
 | `RootMotionForwarder` | Root Motion転送（VRMのAnimator→NavigationController） |
-| `WebCamDisplayController` | ユーザーWebカメラ映像をシーン内Quadに表示 |
-| `ScreenCaptureDisplayController` | PC: ユーザーのデスクトップ/ウィンドウ画面をシーン内Quadに表示（Screen Capture API）。モバイル: 背面カメラにフォールバック |
+| `DisplaySurfaceController` | ディスプレイ1/2（部屋の中の Quad）に WebCam / 画面共有（モバイルは背面カメラ）/ URL の映像を映す |
+| `UrlImageSource` | URL の静止画・MJPEG を取得して Quad に貼る（DisplaySurfaceController が使う） |
 | `IdleChatController` | 自律リクエスト制御（タイマー管理、自動LLMリクエスト送信） |
 | `SleepController` | 睡眠状態管理。夢メッセージ定期送信、起床タイマー（sleep_duration）、PlayerPrefs永続化、アプリ起動時復元。Sleep中はIdleChat停止・応答抑制（Zzz...表示） |
 | `LipSyncController` | リップシンク統合制御。TextOnly（テキスト口パク）/ Mora（VOICEVOX母音同期）/ Simulated（Web Speech API推定）/ Amplitude（AudioSource振幅）の4モード。TTS有効時はTextOnlyモード自動抑制 |
@@ -6941,7 +6814,7 @@ Assets/
 │   │   ├── UnityroomConfig.cs           ← unityroom版内蔵設定（ScriptableObject、gitignore対象）
 │   │   ├── TTSEngineType.cs / JsonEscape.cs / LogVerbosityController.cs
 │   │   ├── HumanBoneSelectAttribute.cs / SceneObjectDescriptor.cs
-│   │   └── WebCamDisplayController.cs / ScreenCaptureDisplayController.cs
+│   │   └── DisplaySurfaceController.cs / UrlImageSource.cs
 │   ├── Character/      - キャラクター制御
 │   │   ├── CharacterAnimationController.cs
 │   │   ├── CharacterCameraController.cs  ← Vision カメラ（Headボーン追従・画像キャプチャ）

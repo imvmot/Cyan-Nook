@@ -7,21 +7,8 @@ using UnityEngine.Networking;
 namespace CyanNook.Core
 {
     /// <summary>
-    /// 表示面（WebCam / 画面共有の Quad）に映す映像の取得元
-    /// </summary>
-    public enum DisplaySourceMode
-    {
-        /// <summary>従来どおり（WebCam / 画面共有・背面カメラ）</summary>
-        Device = 0,
-        /// <summary>URL の静止画を一定間隔で取り直す（Home Assistant の camera_proxy 等）</summary>
-        UrlSnapshot = 1,
-        /// <summary>URL の MJPEG ストリーム（静止画が連続で流れてくる形式）</summary>
-        UrlMjpeg = 2,
-    }
-
-    /// <summary>
     /// URL の画像（静止画の定期取得 / MJPEG）を取得して Renderer に貼る。
-    /// WebCamDisplayController / ScreenCaptureDisplayController が URL モードの時に使う。
+    /// DisplaySurfaceController（ディスプレイ1 / 2）が URL の映像を映す時に使う。
     ///
     /// - 静止画: UnityWebRequest で取得 → Texture2D.LoadImage（エディタ / WebGL 共通）
     /// - MJPEG: WebGL はブラウザの img 要素で受けて canvas 経由でピクセルを渡す（UrlImage.jslib）。
@@ -69,7 +56,7 @@ namespace CyanNook.Core
         private bool _hasFrame;
 
         private bool _isPlaying;
-        private DisplaySourceMode _mode;
+        private bool _isMjpeg;
         private string _url;
         private float _snapshotInterval;
 
@@ -105,18 +92,18 @@ namespace CyanNook.Core
         /// <summary>
         /// URL の映像の取得を始め、届いた画像を renderer に貼る
         /// </summary>
-        public void Begin(string url, DisplaySourceMode mode, float snapshotIntervalSeconds, Renderer renderer)
+        public void Begin(string url, bool mjpeg, float snapshotIntervalSeconds, Renderer renderer)
         {
             End();
 
-            if (string.IsNullOrWhiteSpace(url) || mode == DisplaySourceMode.Device)
+            if (string.IsNullOrWhiteSpace(url))
             {
                 Debug.LogWarning("[UrlImageSource] URL is empty, nothing to show");
                 return;
             }
 
             _url = url.Trim();
-            _mode = mode;
+            _isMjpeg = mjpeg;
             _snapshotInterval = Mathf.Max(minSnapshotInterval, snapshotIntervalSeconds);
             _renderer = renderer;
             _isPlaying = true;
@@ -131,7 +118,7 @@ namespace CyanNook.Core
                 _texture.wrapMode = TextureWrapMode.Clamp;
             }
 
-            if (mode == DisplaySourceMode.UrlSnapshot)
+            if (!mjpeg)
             {
                 _snapshotLoop = StartCoroutine(SnapshotLoop());
             }
@@ -146,7 +133,7 @@ namespace CyanNook.Core
                 _frameTimer = 0f;
             }
 
-            Debug.Log($"[UrlImageSource] Begin: mode={mode}, interval={_snapshotInterval:F1}s");
+            Debug.Log($"[UrlImageSource] Begin: {(mjpeg ? "MJPEG" : "snapshot")}, interval={_snapshotInterval:F1}s");
         }
 
         /// <summary>
@@ -186,7 +173,7 @@ namespace CyanNook.Core
 
         private void Update()
         {
-            if (!_isPlaying || _mode != DisplaySourceMode.UrlMjpeg) return;
+            if (!_isPlaying || !_isMjpeg) return;
 
             _frameTimer -= Time.deltaTime;
             if (_frameTimer > 0f) return;
@@ -307,7 +294,7 @@ namespace CyanNook.Core
         {
             if (_lastFailed) return;
             _lastFailed = true;
-            Debug.LogWarning($"[UrlImageSource] Failed to get image ({_mode}): {reason}");
+            Debug.LogWarning($"[UrlImageSource] Failed to get image ({(_isMjpeg ? "MJPEG" : "snapshot")}): {reason}");
         }
 
         // ─────────────────────────────────────

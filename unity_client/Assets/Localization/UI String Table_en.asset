@@ -320,15 +320,19 @@ MonoBehaviour:
     m_Metadata:
       m_Items: []
   - m_Id: 78530568394891264
-    m_Localized: WebCam Source
+    m_Localized: Display 1
     m_Metadata:
       m_Items: []
   - m_Id: 78530568415862784
-    m_Localized: Screen Source
+    m_Localized: Display 2
     m_Metadata:
       m_Items: []
   - m_Id: 78530568415862785
     m_Localized: Interval (sec)
+    m_Metadata:
+      m_Items: []
+  - m_Id: 78539579206918144
+    m_Localized: WebCam / Screen Capture can't be used on both displays at once
     m_Metadata:
       m_Items: []
   references:

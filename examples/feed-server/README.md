@@ -95,12 +95,12 @@ curl -s -o /tmp/cam.jpg -w "%{http_code} %{content_type} %{size_download}
 | `http://<feed-host>:8094/cam/ha-snapshot` | URL (Snapshot) | Home Assistant のカメラの静止画。`?width=640` を付けると縮小して返る |
 | `http://<feed-host>:8094/cam/ha-mjpeg` | URL (MJPEG) | Home Assistant のカメラの MJPEG ストリーム |
 
-- Cyan-Nook 側は LLM 設定パネルの「WebCam表示 / 画面共有表示」で取得元を選び、URL と更新間隔 (静止画の取り直し秒数) を入れて、WebCam / 画面共有のトグルを ON にします
+- Cyan-Nook 側は LLM 設定パネルの「ディスプレイ1 / ディスプレイ2」で映すものに URL (Snapshot) か URL (MJPEG) を選び、URL と更新間隔 (静止画の取り直し秒数) を入れます
 - カメラを増やす場合や公開カメラを中継する場合は `nginx-cam.conf.template` の location を複製してください (例をコメントで記載)
 - URL の映像は LLM へ別送りしません。部屋の中でキャラクターの視界に入った時だけ、キャラクター視点の画像 (camera.jpg 含む) に写ります
 - YouTube 等の動画ページは映せません (ブラウザの仕組み上、ページや埋め込み動画の中身は読めないため)
 - Cyan-Nook に入れた URL は設定のエクスポートにそのまま書き出されます。URL にトークン等を直接書かず、認証は中継側で付けてください
-- MJPEG がエラーにならずに止まった (最後の画面のまま固まった) 場合は、WebCam / 画面共有のトグルを OFF→ON すると繋ぎ直します
+- MJPEG がエラーにならずに止まった (最後の画面のまま固まった) 場合は、映すものを一度 OFF にしてから選び直すと繋ぎ直します
 
 ## セキュリティ上の注意
 
