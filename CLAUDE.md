@@ -204,13 +204,15 @@ Category: common / talk / emote / interact
 
 ## Git 運用ルール
 
+- **作業は必ず作業用ブランチで行う**: 作業開始時に現在のブランチ（例: `feature-v0.7`）から `claude/<作業内容>` を切る。元のブランチへ直接コミット・プッシュしない
+- 作業用ブランチ上ではテスト確認前でもコミット・プッシュしてよい。コミットの分け方は Claude の判断
+- **全作業が終わったらプルリクエストを作成し、URL をユーザーに共有する**（base = 作業開始時のブランチ）。マージはユーザーが行う
+- コードやファイルを変更しない調査・相談だけの場合はブランチ不要
 - **実装変更時は DESIGN.md の該当節を確認し、記述と食い違う場合は同じコミットで追従させる**（挙動・クラス責務・設定項目・許容値・メニューパスの変更が対象。該当節が無い新機能は節を追加。食い違いが無ければ更新不要）
 - コミットメッセージは日本語。1行目は「何をしたか (カテゴリタグ)」形式（例: `(監査🟡性能)` `(開発環境)`）、本文に理由と方式を簡潔に
-- 末尾に `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>` を付ける
+- 末尾に `Co-Authored-By: <使用中の Claude モデル名> <noreply@anthropic.com>` を付ける
 - **関連ファイルのみパス指定で `git add`**（`git add -A` 禁止）
 - 意図した変更でない限り含めないもの: `build/` 成果物、`AddressableAssetSettings.asset`、`ProjectSettings.asset`、`modern_ceiling_globe.mat`、`.claude/settings.json`
-- **ユーザーのテスト確認前にコミットしない**（コミット依頼を受けてから）
-- **`git push` はユーザーが行う**（Claude は push しない）
 
 ## Current Implementation Status
 
