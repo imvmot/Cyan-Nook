@@ -1,67 +1,80 @@
 # Cyan-Nook カメラ中継 (任意機能)
 #
-# 役割: Home Assistant 等のカメラ画像を中継し、Cyan-Nook の WebCam / 画面共有の表示面に
+# 役割: カメラや監視ソフトの画像 (静止画 / MJPEG) を中継し、Cyan-Nook のディスプレイ1/2 に
 #       URL の映像として映せるようにする。
 #       - ブラウザ (WebGL 版) は別サイトの画像を CORS の許可が無いと読めないため、CORS ヘッダを付ける
-#       - Home Assistant のトークン等の認証情報は、ここ (サーバー側の .env) にだけ置く。
-#         Cyan-Nook には認証の要らない中継 URL だけを入れる (設定のエクスポートに秘密が残らない)
+#       - 認証 (Home Assistant のトークン、カメラの ID/パスワード等) はここで付ける。秘密はサーバー側の
+#         .env にだけ置き、Cyan-Nook には認証の要らない中継 URL (/cam/1 〜 /cam/4) だけを入れる
 #
-# このファイルは nginx 公式イメージの templates 機能で読み込まれ、起動時に ${...} が
-# 環境変数 (.env) の値に置き換わる。.env に無い変数は置き換わらないので、使う変数は全て .env に書くこと。
+# スロット式: .env の CAMn_URL (中継先) と CAMn_AUTH (Authorization ヘッダの値、空なら付けない) を
+# 4つまで設定できる。使わないスロットは空のままにする (404 を返す)。
+# 中継先の例 (.env.example も参照):
+#   Home Assistant  CAM1_URL=http://192.168.x.x:8123/api/camera_proxy/camera.living_room
+#                   CAM1_AUTH=Bearer <長期アクセストークン>
+#   Basic 認証のカメラ CAM2_URL=http://192.168.x.x/snapshot.jpg
+#                   CAM2_AUTH=Basic <"ID:パスワード" を base64 にした文字列>
+#   go2rtc (RTSP 等のカメラを変換) CAM3_URL=http://go2rtc:1984/api/frame.jpeg?src=garden
+#   公開カメラ       CAM4_URL=https://example.com/live/camera.jpg
+#
+# このファイルは nginx 公式イメージの templates 機能で読み込まれ、起動時に ${...} が .env の値に
+# 置き換わる。**CAM1_URL 〜 CAM4_URL と CAM1_AUTH 〜 CAM4_AUTH の8つは、使わなくても .env に
+# 「空で」書いておくこと** (書いていない変数は置き換わらず、nginx が起動できない)。
+#
+# 中継先 URL は nginx の変数として扱う (起動時に名前解決しないため、中継先が落ちていても
+# フィードの受け渡しは止まらない)。そのため:
+#   - URL はパス (/ 以降) まで書く。クエリ (?width=640 等) も CAMn_URL 側に書く
+#     (Cyan-Nook 側の URL に付けたクエリは中継先に渡らない)
+#   - ホスト名は下の resolver (Docker の内部 DNS) で引く。mDNS (xxx.local) は引けないことが多いので IP を推奨
 #
 # 認証なしで閲覧できる中継になるため、閉じたネットワーク (LAN / Tailscale) 内でのみ使うこと。
 # インターネットには絶対に公開しない。
 
+map $uri $cam_url {
+    default "";
+    /cam/1 "${CAM1_URL}";
+    /cam/2 "${CAM2_URL}";
+    /cam/3 "${CAM3_URL}";
+    /cam/4 "${CAM4_URL}";
+}
+
+map $uri $cam_auth {
+    default "";
+    /cam/1 "${CAM1_AUTH}";
+    /cam/2 "${CAM2_AUTH}";
+    /cam/3 "${CAM3_AUTH}";
+    /cam/4 "${CAM4_AUTH}";
+}
+
 server {
     listen 81;
 
-    # ── Home Assistant: 静止画 (Cyan-Nook の取得元「URL (Snapshot)」で使う) ──
-    # Cyan-Nook に入れる URL: http://<relay-host>:8094/cam/ha-snapshot
-    # 末尾に ?width=640 等を付けると Home Assistant が縮小して返す (メモリと転送量の節約になる)
-    location = /cam/ha-snapshot {
+    # 中継先のホスト名を引く DNS (Docker の内部 DNS。compose のサービス名や LAN の DNS 名が引ける)
+    resolver 127.0.0.11 valid=30s ipv6=off;
+
+    location ~ ^/cam/[1-4]$ {
         limit_except GET { deny all; }
 
-        proxy_pass ${HA_URL}/api/camera_proxy/${HA_CAMERA_ENTITY};
-        proxy_set_header Authorization "Bearer ${HA_TOKEN}";
+        # 使っていないスロット
+        if ($cam_url = "") {
+            return 404;
+        }
 
-        # 中継先が付けた CORS ヘッダは捨てて、ここで付け直す
-        proxy_hide_header Access-Control-Allow-Origin;
-        proxy_hide_header Cache-Control;
-        add_header Access-Control-Allow-Origin "*" always;
-        add_header Cache-Control "no-store" always;
-    }
+        proxy_pass $cam_url;
+        # 空の場合は Authorization ヘッダを付けない
+        proxy_set_header Authorization $cam_auth;
+        # https の中継先 (公開カメラ等) 用
+        proxy_ssl_server_name on;
 
-    # ── Home Assistant: MJPEG (Cyan-Nook の取得元「URL (MJPEG)」で使う) ──
-    # Cyan-Nook に入れる URL: http://<relay-host>:8094/cam/ha-mjpeg
-    location = /cam/ha-mjpeg {
-        limit_except GET { deny all; }
-
-        proxy_pass ${HA_URL}/api/camera_proxy_stream/${HA_CAMERA_ENTITY};
-        proxy_set_header Authorization "Bearer ${HA_TOKEN}";
-
-        # ストリームを溜め込まずにそのまま流す
+        # MJPEG のストリームを溜め込まずにそのまま流す (静止画にも影響しない)
         proxy_buffering off;
         proxy_read_timeout 1h;
 
+        # 中継先が付けた CORS・キャッシュのヘッダは捨てて、ここで付け直す
         proxy_hide_header Access-Control-Allow-Origin;
         proxy_hide_header Cache-Control;
         add_header Access-Control-Allow-Origin "*" always;
         add_header Cache-Control "no-store" always;
     }
-
-    # カメラを増やす場合は、上の location を複製して名前 (/cam/xxx) と
-    # カメラのエンティティ ID を変える (エンティティ ID は直接書いても .env に足してもよい)。
-    #
-    # 認証の要らない公開カメラ (静止画) を中継する例:
-    # location = /cam/public1 {
-    #     limit_except GET { deny all; }
-    #     proxy_pass https://example.com/live/camera.jpg;
-    #     proxy_ssl_server_name on;
-    #     proxy_hide_header Access-Control-Allow-Origin;
-    #     proxy_hide_header Cache-Control;
-    #     add_header Access-Control-Allow-Origin "*" always;
-    #     add_header Cache-Control "no-store" always;
-    # }
 
     # 上記以外は全て拒否
     location / {

@@ -1,0 +1,30 @@
+# go2rtc の設定例 (任意機能)
+# RTSP しか出せないカメラや、Digest 認証のカメラを、静止画 / MJPEG に変換して中継に渡す。
+# このファイルを go2rtc.yaml にコピーして書き換える。go2rtc.yaml はリポジトリに含めないこと
+# (カメラの ID/パスワードが入るため)。
+#
+# 変換後の URL (中継の .env の CAMn_URL に書く。go2rtc は compose のサービス名で引ける):
+#   静止画: http://go2rtc:1984/api/frame.jpeg?src=<ストリーム名>
+#   MJPEG : http://go2rtc:1984/api/stream.mjpeg?src=<ストリーム名>
+#   (CAMn_AUTH は空でよい。go2rtc の API はポートを外に開けないことで守る)
+#
+# H.264 / H.265 の映像を静止画・MJPEG にするには go2rtc が ffmpeg で解読するため、
+# 動いているマシンの CPU を使う。静止画の取り直し間隔を長めにすると軽くなる。
+
+streams:
+  # RTSP のカメラ (ID/パスワードは URL に書く。Digest 認証も go2rtc 側で処理される)
+  garden: rtsp://user:password@192.168.0.20:554/stream1
+
+  # ONVIF のカメラ (RTSP の URL を自動で探す)
+  # porch: onvif://user:password@192.168.0.21
+
+api:
+  # compose の中からだけ使う (ホストのポートには公開しない)。
+  # go2rtc の API はストリームの追加等もできるため、外部に公開しないこと
+  listen: ":1984"
+
+# WebRTC / RTSP の再配信は使わないので無効にする
+rtsp:
+  listen: ""
+webrtc:
+  listen: ""

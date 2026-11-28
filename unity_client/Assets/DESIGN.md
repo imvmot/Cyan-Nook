@@ -2736,7 +2736,11 @@ Home Assistant のカメラ（`/api/camera_proxy/...`）、自宅のネットワ
 - **CORS と認証**: ブラウザは別サイトの画像を CORS の許可が無いと読めない（MJPEG は canvas が汚染されて `getImageData` が失敗）。
   Home Assistant はトークンも必要。そのため**自前の nginx で中継し、CORS ヘッダとトークンを中継側で付ける**運用を前提にする
   （`examples/feed-server/nginx-cam.conf.template` + `docker-compose.cam.yml` + `.env`。トークンはサーバーの `.env` にだけ置き、
-  Cyan-Nook には認証の要らない中継 URL だけを入れる＝設定のエクスポートに秘密が残らない）
+  Cyan-Nook には認証の要らない中継 URL だけを入れる＝設定のエクスポートに秘密が残らない）。
+  中継は**スロット式**（`/cam/1`〜`/cam/4`、`.env` の `CAMn_URL` と `CAMn_AUTH`＝Authorization ヘッダの値）で、Home Assistant（Bearer）・
+  Basic 認証のカメラ・公開カメラ・go2rtc を同じ書き方で扱う。中継先 URL は nginx の変数として扱い、使う時に名前解決する
+  （中継先のホスト名が引けなくても nginx は起動し、フィードは止まらない）。RTSP しか出さないカメラや Digest 認証のカメラは
+  go2rtc（`docker-compose.go2rtc.yml` + `go2rtc.yaml`、ポートは外に公開しない）で静止画 / MJPEG に変換してスロットに入れる
 - 任意の Web ページ（YouTube 等）は映せない（ブラウザの仕組み上、他サイトのページや埋め込み動画の中身は読めない。
   必要なら中継側で定期スクリーンショットを撮って静止画として配る）
 

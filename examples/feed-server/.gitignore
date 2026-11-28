@@ -3,3 +3,6 @@
 
 # フィードの受け渡しデータ
 feed-data/
+
+# go2rtc の設定 (カメラの ID/パスワードが入る)
+go2rtc.yaml
