@@ -19,6 +19,9 @@ namespace CyanNook.Character
         // PlayerPrefsキー
         private const string PrefKey_SleepState = "sleep_state";
         private const string PrefKey_WakeTime = "sleep_wake_time";
+
+        // 起床タイマー無しで眠っている時の PrefKey_WakeTime の保存値
+        private const string WakeTimeUnlimited = "unlimited";
         private const string PrefKey_FurnitureId = "sleep_furniture_id";
         private const string PrefKey_DefaultDuration = "sleep_defaultDuration";
         private const string PrefKey_MinDuration = "sleep_minDuration";
@@ -34,7 +37,8 @@ namespace CyanNook.Character
         public IdleChatController idleChatController;
         public VrmLoader vrmLoader;
         [Header("Sleep Timer")]
-        [Tooltip("sleep_duration 未指定時のデフォルト値（分）")]
+        [Tooltip("sleep_duration 未指定時のデフォルト値（分）。0で無制限（起床タイマー無し。" +
+                 "ユーザー発言・フィードの応答・外部の cron 等で起こす運用向け）")]
         public int defaultSleepDuration = 30;
 
         [Tooltip("sleep_duration の最小値（分）")]
@@ -66,6 +70,10 @@ namespace CyanNook.Character
 
         private float _dreamTimer;
         private DateTime _wakeTime;
+
+        // 起床タイマー無しで眠っているか（sleep_duration 未指定 かつ defaultSleepDuration=0）。
+        // true の間は _wakeTime を見ず、ユーザー発言・フィードの応答等でのみ起きる
+        private bool _noWakeTimer;
         private string _sleepFurnitureId;
         private bool _pendingDreamMessage;
 
@@ -89,6 +97,9 @@ namespace CyanNook.Character
         /// <summary>起床予定時刻</summary>
         public DateTime WakeTime => _wakeTime;
 
+        /// <summary>起床タイマー無し（無制限）で眠っているか</summary>
+        public bool IsUnlimitedSleep => _isSleeping && _noWakeTimer;
+
         /// <summary>起床時のシステムメッセージ</summary>
         public string WakeUpSystemMessage => wakeUpSystemMessage;
 
@@ -101,6 +112,7 @@ namespace CyanNook.Character
             get
             {
                 if (!_isSleeping) return "Awake";
+                if (_noWakeTimer) return $"Sleep (no wake timer, dream in {_dreamTimer / 60f:F1}m)";
                 var remaining = _wakeTime - DateTime.Now;
                 if (remaining.TotalSeconds <= 0) return "Sleep (waking up...)";
                 return $"Sleep (wake in {remaining.TotalMinutes:F0}m, dream in {_dreamTimer / 60f:F1}m)";
@@ -121,8 +133,8 @@ namespace CyanNook.Character
             // 上書きしてしまい、起床タイマー満了はExitSleepの二重実行を招く
             if (_isWakingUp) return;
 
-            // 起床タイマー監視
-            if (DateTime.Now >= _wakeTime)
+            // 起床タイマー監視（無制限の睡眠では起床タイマーで起きない）
+            if (!_noWakeTimer && DateTime.Now >= _wakeTime)
             {
                 Debug.Log("[SleepController] Wake timer expired");
                 ExitSleep(null);
@@ -171,12 +183,18 @@ namespace CyanNook.Character
                 return;
             }
 
-            // 睡眠時間の決定
+            // 睡眠時間の決定。
+            // sleep_duration 指定あり → 最小〜最大に収める。
+            // 未指定（0） → 既定値。既定値が 0 なら起床タイマー無し（無制限）
             int duration = durationMinutes > 0 ? durationMinutes : defaultSleepDuration;
-            duration = Mathf.Clamp(duration, minSleepDuration, maxSleepDuration);
+            _noWakeTimer = duration <= 0;
+            if (!_noWakeTimer)
+            {
+                duration = Mathf.Clamp(duration, minSleepDuration, maxSleepDuration);
+                _wakeTime = DateTime.Now.AddMinutes(duration);
+            }
 
             _isSleeping = true;
-            _wakeTime = DateTime.Now.AddMinutes(duration);
             _sleepFurnitureId = furnitureId;
 
             // 初回Dream Promptを即送信（ループリージョン開始時に呼ばれるため）
@@ -189,7 +207,9 @@ namespace CyanNook.Character
             // 永続化
             SaveSleepState();
 
-            Debug.Log($"[SleepController] EnterSleep: duration={duration}min, wake at {_wakeTime:HH:mm:ss}, furniture={furnitureId}");
+            Debug.Log(_noWakeTimer
+                ? $"[SleepController] EnterSleep: unlimited (no wake timer), furniture={furnitureId}"
+                : $"[SleepController] EnterSleep: duration={duration}min, wake at {_wakeTime:HH:mm:ss}, furniture={furnitureId}");
         }
 
         /// <summary>
@@ -329,10 +349,19 @@ namespace CyanNook.Character
                 return false;
             }
 
-            // 起床時刻を復元
-            if (DateTime.TryParse(wakeTimeStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime savedWakeTime))
+            // 起床時刻を復元（無制限で眠っていた場合は起床タイマー無しのまま）
+            _noWakeTimer = false;
+            if (wakeTimeStr == WakeTimeUnlimited)
+            {
+                _noWakeTimer = true;
+            }
+            else if (DateTime.TryParse(wakeTimeStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime savedWakeTime))
             {
                 _wakeTime = savedWakeTime;
+            }
+            else if (defaultSleepDuration <= 0)
+            {
+                _noWakeTimer = true;
             }
             else
             {
@@ -380,7 +409,9 @@ namespace CyanNook.Character
             // 自律系（IdleChat/退屈度）を一時停止
             SetAutonomyPaused(true);
 
-            Debug.Log($"[SleepController] Sleep restored: furniture={furnitureId}, wake at {_wakeTime:HH:mm:ss}");
+            Debug.Log(_noWakeTimer
+                ? $"[SleepController] Sleep restored: furniture={furnitureId}, unlimited (no wake timer)"
+                : $"[SleepController] Sleep restored: furniture={furnitureId}, wake at {_wakeTime:HH:mm:ss}");
             return true;
         }
 
@@ -471,7 +502,8 @@ namespace CyanNook.Character
         private void SaveSleepState()
         {
             PlayerPrefs.SetInt(PrefKey_SleepState, 1);
-            PlayerPrefs.SetString(PrefKey_WakeTime, _wakeTime.ToString("O")); // ISO 8601
+            // ISO 8601。無制限の睡眠は専用の値で保存し、再起動後も無制限のまま復元する
+            PlayerPrefs.SetString(PrefKey_WakeTime, _noWakeTimer ? WakeTimeUnlimited : _wakeTime.ToString("O"));
             PlayerPrefs.SetString(PrefKey_FurnitureId, _sleepFurnitureId ?? "");
             PlayerPrefs.Save();
         }
@@ -479,6 +511,7 @@ namespace CyanNook.Character
         private void ClearSleepState()
         {
             _isSleeping = false;
+            _noWakeTimer = false;
             PlayerPrefs.SetInt(PrefKey_SleepState, 0);
             PlayerPrefs.DeleteKey(PrefKey_WakeTime);
             PlayerPrefs.DeleteKey(PrefKey_FurnitureId);
@@ -540,11 +573,11 @@ namespace CyanNook.Character
         }
 
         /// <summary>
-        /// デフォルト睡眠時間を設定（分）
+        /// デフォルト睡眠時間を設定（分）。0で無制限（sleep_duration 未指定の睡眠に起床タイマーを付けない）
         /// </summary>
         public void SetDefaultSleepDuration(int minutes)
         {
-            defaultSleepDuration = Mathf.Max(1, minutes);
+            defaultSleepDuration = Mathf.Max(0, minutes);
             PlayerPrefs.SetInt(PrefKey_DefaultDuration, defaultSleepDuration);
             PlayerPrefs.Save();
         }

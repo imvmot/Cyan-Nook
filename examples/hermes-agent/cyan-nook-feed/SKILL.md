@@ -78,7 +78,7 @@ Cyan-Nook（Unity 製 3D キャラクター表示アプリ）は、フィード�
 | `target.distance` | `near` / `mid` / `far` (dynamic 時のみ) |
 | `target.height` | `high` / `mid` / `low` (dynamic 時のみ。視線の高さ) |
 | `emote` | `Neutral` / `happy01` / `relaxed01` / `angry01` / `sad01` / `surprised01` |
-| `sleep_duration` | 睡眠時間 (分)。`action` が `interact_sleep` の時のみ意味を持つ。それ以外は 0 |
+| `sleep_duration` | 睡眠時間 (分)。`action` が `interact_sleep` の時のみ意味を持つ。それ以外は 0。`interact_sleep` で 0 の場合は Cyan-Nook 側の睡眠時間初期値を使う (初期値を 0 にしていれば、次の投稿まで起床タイマー無しで眠り続ける) |
 | `message` | 発話本文。**TTS で読み上げられるので日本語 1〜2 文の短い独り言・語りかけにする**。チャット返信の全文コピーは長すぎるので要約する |
 
 ## 行動の使い分け

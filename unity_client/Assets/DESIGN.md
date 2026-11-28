@@ -124,7 +124,7 @@ VRM1.0キャラクターが箱庭空間で自律行動し、ユーザーとの�
 | target.height | No | 高さプリセット（high/mid/low。dynamic時のみ） |
 | action | No | 行動指示（"ignore"=何もしない。"interact_entry"=外出中の帰宅指示、外出中のみ有効） |
 | emote | No | 感情モーション（"Neutral"=再生しない） |
-| sleep_duration | No | 睡眠時間（分）。action が `interact_sleep` の時のみ有効。未指定時はデフォルト値を使用 |
+| sleep_duration | No | 睡眠時間（分）。action が `interact_sleep` の時のみ有効。未指定時はデフォルト値を使用（デフォルト値が 0 なら起床タイマー無しで眠り続ける） |
 | message | No | メイン本文（ストリーミング表示される。JSONの最後に配置推奨） |
 
 **推奨フィールド順序**: emotion → reaction → action → target → emote → message。
@@ -3300,7 +3300,7 @@ LLMが `action:interact_sleep` を返した時に開始される睡眠状態の�
 | `chatManager` | ChatManager | - | ChatManager参照 |
 | `interactionController` | InteractionController | - | InteractionController参照 |
 | `furnitureManager` | FurnitureManager | - | FurnitureManager参照（起動時復帰用） |
-| `defaultSleepDuration` | int | 30 | `sleep_duration` 未指定時のデフォルト値（分） |
+| `defaultSleepDuration` | int | 30 | `sleep_duration` 未指定時のデフォルト値（分）。**0 で無制限**（起床タイマー無し） |
 | `minSleepDuration` | int | 5 | `sleep_duration` の最小値（分） |
 | `maxSleepDuration` | int | 480 | `sleep_duration` の最大値（分） |
 | `dreamInterval` | float | 5 | 夢メッセージの送信間隔（**分**。内部で×60して秒換算） |
@@ -3337,9 +3337,9 @@ LLMが `action:interact_sleep` を返した時に開始される睡眠状態の�
 | Key | 型 | 説明 |
 |-----|----|------|
 | `sleep_state` | int (0/1) | 睡眠中フラグ |
-| `sleep_wake_time` | string (ISO 8601) | 起床予定時刻 |
+| `sleep_wake_time` | string (ISO 8601) | 起床予定時刻。無制限の睡眠では `"unlimited"` |
 | `sleep_furniture_id` | string | 寝ている家具の instanceId |
-| `sleep_defaultDuration` | int | デフォルト睡眠時間（分） |
+| `sleep_defaultDuration` | int | デフォルト睡眠時間（分）。0 で無制限 |
 | `sleep_minDuration` | int | 最小睡眠時間（分） |
 | `sleep_maxDuration` | int | 最大睡眠時間（分） |
 | `sleep_dreamInterval` | float | 夢メッセージ間隔（分） |
@@ -3363,9 +3363,18 @@ LLMが `action:interact_sleep` と共に返す睡眠時間（分単位）。
 ##### 値の処理
 
 1. LLMが値を返した場合: `Clamp(value, minSleepDuration, maxSleepDuration)`
-2. LLMが値を返さなかった場合: `defaultSleepDuration` を使用
+2. LLMが値を返さなかった場合（0）: `defaultSleepDuration` を使用
 3. 起床予定時刻 = `DateTime.Now + TimeSpan.FromMinutes(duration)`
 4. ISO 8601形式でPlayerPrefsに保存
+
+**無制限の睡眠（`defaultSleepDuration = 0`）**: 未指定（0）の睡眠は起床タイマーを持たず
+（`_noWakeTimer`）、ユーザー発言・外部フィードの応答（睡眠中起床の仕様）でのみ起きる。
+外部バックエンドが自前の cron で起床時刻を管理する運用向け（例: hermes-agent が起きる時刻に
+cron を設定してフィードへ応答を置く）。`sleep_wake_time` に `"unlimited"` を保存し、再起動後も
+無制限のまま復元する。最大睡眠時間のクランプは掛からない。明示した `sleep_duration` は従来どおり
+クランプしてタイマーで起きる。既定値は 30 のままなので内蔵 LLM 運用の挙動は変わらない
+（内蔵 LLM は時間を省略しがちで、無制限だと話しかけるまで起きなくなるため、既定値 0 は外部運用向け）。
+UI はアバター設定の睡眠時間初期値（単位ラベル「分（0で無制限）」）
 
 ##### プロンプトへの指示（推奨）
 
@@ -4094,7 +4103,7 @@ VRMモデル、カメラ、プロンプトの設定。
   - JSON出力形式の指示を記述
   - ロックトグル（デフォルトON）で `interactable = false` にして誤編集を防止
 - **Sleep Duration**: 睡眠時間の3設定（「キャラクター性の設定」として LLMSettingsPanel から移動）
-  - `defaultSleepDurationInputField`: デフォルト睡眠時間（分）
+  - `defaultSleepDurationInputField`: デフォルト睡眠時間（分）。0 で無制限（負の値は 0 に補正して書き戻す）
   - `minSleepDurationInputField`: 最小睡眠時間（分）
   - `maxSleepDurationInputField`: 最大睡眠時間（分）
   - `onEndEdit` で `SleepController` の setter 経由即時反映（PlayerPrefs保存は SleepController の責務）

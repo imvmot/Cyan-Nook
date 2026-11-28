@@ -24378,7 +24378,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u5206"
+  m_text: "\u5206\uFF080\u3067\u7121\u5236\u9650\uFF09"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 00fd06fabdab9af4ebc96979689e4f22, type: 2}
   m_sharedMaterial: {fileID: 2881308192036439566, guid: 00fd06fabdab9af4ebc96979689e4f22, type: 2}
@@ -24474,8 +24474,8 @@ MonoBehaviour:
     m_TableReference:
       m_TableCollectionName: GUID:252b3ea69913c1a4cb7411538aad0c59
     m_TableEntryReference:
-      m_KeyId: 232413044137984
-      m_Key: 
+      m_KeyId: 0
+      m_Key: ui.minutesZeroUnlimited
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []

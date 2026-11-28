@@ -315,6 +315,10 @@ MonoBehaviour:
     m_Localized: Reload
     m_Metadata:
       m_Items: []
+  - m_Id: 78522203610537984
+    m_Localized: min (0 = unlimited)
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

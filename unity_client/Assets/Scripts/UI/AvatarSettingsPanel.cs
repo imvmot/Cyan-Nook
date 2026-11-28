@@ -54,7 +54,7 @@ namespace CyanNook.UI
         [Header("UI - Sleep")]
         // 睡眠時間はキャラ性の設定（定期実行OFFでも睡眠演出は発生するため
         // LLM設定ではなくこちらに配置）。値の保持と永続化は SleepController 側
-        [Tooltip("デフォルト睡眠時間（分）")]
+        [Tooltip("デフォルト睡眠時間（分）。0で無制限")]
         public TMP_InputField defaultSleepDurationInputField;
 
         [Tooltip("最小睡眠時間（分）")]
@@ -462,7 +462,11 @@ namespace CyanNook.UI
             if (int.TryParse(value, out int minutes))
             {
                 sleepController.SetDefaultSleepDuration(minutes);
-                Debug.Log($"[AvatarSettingsPanel] Sleep default duration: {minutes}min");
+                // 負の値などは補正されるため、実際の値を書き戻す
+                defaultSleepDurationInputField.text = sleepController.defaultSleepDuration.ToString();
+                Debug.Log(sleepController.defaultSleepDuration <= 0
+                    ? "[AvatarSettingsPanel] Sleep default duration: unlimited"
+                    : $"[AvatarSettingsPanel] Sleep default duration: {sleepController.defaultSleepDuration}min");
             }
         }
 
