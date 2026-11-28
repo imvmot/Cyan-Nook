@@ -2741,6 +2741,12 @@ Home Assistant のカメラ（`/api/camera_proxy/...`）、自宅のネットワ
   Basic 認証のカメラ・公開カメラ・go2rtc を同じ書き方で扱う。中継先 URL は nginx の変数として扱い、使う時に名前解決する
   （中継先のホスト名が引けなくても nginx は起動し、フィードは止まらない）。RTSP しか出さないカメラや Digest 認証のカメラは
   go2rtc（`docker-compose.go2rtc.yml` + `go2rtc.yaml`、ポートは外に公開しない）で静止画 / MJPEG に変換してスロットに入れる
+- **中継の許可オリジン**: CORS を `*` にすると、LAN / Tailscale 内のブラウザで開いた悪意のあるサイトが、そのブラウザ経由で
+  中継の画像を読み取って外へ送れる。そのため中継は Origin ヘッダを判定し、許可したページにだけそのページの Origin を
+  `Access-Control-Allow-Origin` として返す（`Vary: Origin`）。許可は `http(s)://localhost` / `127.0.0.1` / `[::1]`（ポート問わず）と
+  `.env` の `CAM_ALLOWED_ORIGIN1`〜`4`（完全一致）。Origin なし（curl・Unity エディタ）は許可、それ以外は 403。
+  Cyan-Nook 側は変更不要（WebGL の UnityWebRequest も `<img crossOrigin>` もブラウザが Origin を自動で付ける）。
+  LAN の他の機器からの直接アクセスは防げないため、ポートのバインド先を絞る運用と併用する
 - 任意の Web ページ（YouTube 等）は映せない（ブラウザの仕組み上、他サイトのページや埋め込み動画の中身は読めない。
   必要なら中継側で定期スクリーンショットを撮って静止画として配る）
 

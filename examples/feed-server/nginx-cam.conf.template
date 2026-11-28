@@ -17,8 +17,8 @@
 #   公開カメラ       CAM4_URL=https://example.com/live/camera.jpg
 #
 # このファイルは nginx 公式イメージの templates 機能で読み込まれ、起動時に ${...} が .env の値に
-# 置き換わる。**CAM1_URL 〜 CAM4_URL と CAM1_AUTH 〜 CAM4_AUTH の8つは、使わなくても .env に
-# 「空で」書いておくこと** (書いていない変数は置き換わらず、nginx が起動できない)。
+# 置き換わる。**CAM1_URL 〜 CAM4_URL、CAM1_AUTH 〜 CAM4_AUTH、CAM_ALLOWED_ORIGIN1 〜 4 の 12 個は、
+# 使わなくても .env に「空で」書いておくこと** (書いていない変数は置き換わらず、nginx が起動できない)。
 #
 # 中継先 URL は nginx の変数として扱う (起動時に名前解決しないため、中継先が落ちていても
 # フィードの受け渡しは止まらない)。そのため:
@@ -28,6 +28,40 @@
 #
 # 認証なしで閲覧できる中継になるため、閉じたネットワーク (LAN / Tailscale) 内でのみ使うこと。
 # インターネットには絶対に公開しない。
+#
+# 画像を読めるページの制限 (許可オリジン):
+#   ブラウザで開いた別のサイト (悪意のあるページ等) が、そのブラウザ経由で中継の画像を読み取って
+#   外へ送るのを防ぐため、Cyan-Nook を開いているページからの要求だけを受け付ける。
+#   - http://localhost / 127.0.0.1 / [::1] (ポートは問わない) は常に許可
+#   - それ以外の URL (ローカル IP や Tailscale のホスト名) で Cyan-Nook を開く場合は、
+#     .env の CAM_ALLOWED_ORIGIN1 〜 4 に書く (使わない分も「空で」書いておくこと)
+#   - ブラウザ以外 (curl、Unity エディタ) は Origin ヘッダを送らないので、制限されない
+#   - 許可していないページからの要求には 403 を返す
+
+# ブラウザが付ける Origin ヘッダ (要求元のページの「スキーム://ホスト:ポート」) を判定する。
+# 1つの map に同じキーは書けない (空のスロット同士が重なる) ため、スロットごとに分けている。
+# 空のスロットのキーは "" になり「Origin なし」と一致するが、Origin なしは元々許可なので問題ない。
+map $http_origin $cam_origin_local {
+    default 0;
+    # Origin なし (ブラウザ以外)
+    ""      1;
+    ~^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ 1;
+}
+map $http_origin $cam_origin_1 { default 0; "${CAM_ALLOWED_ORIGIN1}" 1; }
+map $http_origin $cam_origin_2 { default 0; "${CAM_ALLOWED_ORIGIN2}" 1; }
+map $http_origin $cam_origin_3 { default 0; "${CAM_ALLOWED_ORIGIN3}" 1; }
+map $http_origin $cam_origin_4 { default 0; "${CAM_ALLOWED_ORIGIN4}" 1; }
+
+map "$cam_origin_local$cam_origin_1$cam_origin_2$cam_origin_3$cam_origin_4" $cam_origin_ok {
+    default 1;
+    "00000" 0;
+}
+
+# 許可したページにだけ、そのページの Origin を CORS の許可として返す (空ならヘッダを付けない)
+map $cam_origin_ok $cam_allow_origin {
+    default "";
+    1       $http_origin;
+}
 
 map $uri $cam_url {
     default "";
@@ -54,6 +88,11 @@ server {
     location ~ ^/cam/[1-4]$ {
         limit_except GET { deny all; }
 
+        # 許可していないページからの要求 (上の「許可オリジン」参照)
+        if ($cam_origin_ok = 0) {
+            return 403;
+        }
+
         # 使っていないスロット
         if ($cam_url = "") {
             return 404;
@@ -72,7 +111,8 @@ server {
         # 中継先が付けた CORS・キャッシュのヘッダは捨てて、ここで付け直す
         proxy_hide_header Access-Control-Allow-Origin;
         proxy_hide_header Cache-Control;
-        add_header Access-Control-Allow-Origin "*" always;
+        add_header Access-Control-Allow-Origin $cam_allow_origin always;
+        add_header Vary "Origin" always;
         add_header Cache-Control "no-store" always;
     }
 
