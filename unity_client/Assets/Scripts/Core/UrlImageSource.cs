@@ -67,10 +67,12 @@ namespace CyanNook.Core
         // 止める時にこちらで中断・破棄する
         private UnityWebRequest _snapshotRequest;
 
-        // エディタ用 MJPEG 受信
+#if !(UNITY_WEBGL && !UNITY_EDITOR)
+        // エディタ用 MJPEG 受信（WebGL ビルドでは jslib を使うため、型ごと除外する）
         private UnityWebRequest _mjpegRequest;
         private MjpegDownloadHandler _mjpegHandler;
         private float _mjpegReconnectTimer;
+#endif
 
         // 失敗ログの連続出力を抑える（失敗 → 回復の切り替わりだけ出す）
         private bool _lastFailed;
