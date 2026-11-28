@@ -168,7 +168,7 @@ MonoBehaviour:
     - line: '|   loadStoreDebugModeEnabled: 0'
     - line: '|   visionOSBundleVersion: 1.0'
     - line: '|   tvOSBundleVersion: 1.0'
-    - line: '|   bundleVersion: 0.6'
+    - line: '|   bundleVersion: 0.6.8'
     - line: '|   preloadedAssets:'
     - line: '|   - {fileID: -944628639613478452, guid: 289c1b55c9541489481df5cc06664110,
         type: 3}'
