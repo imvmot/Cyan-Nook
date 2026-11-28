@@ -26,7 +26,6 @@ namespace CyanNook.Character
         public CharacterAnimationController animationController;
         public FurnitureManager furnitureManager;
         public IdleChatController idleChatController;
-        public BoredomController boredomController;
         public VrmLoader vrmLoader;
         public CharacterNavigationController navigationController;
         public UIController uiController;
@@ -492,10 +491,6 @@ namespace CyanNook.Character
             if (idleChatController != null)
             {
                 idleChatController.SetPaused(paused);
-            }
-            if (boredomController != null)
-            {
-                boredomController.SetPaused(paused);
             }
         }
 

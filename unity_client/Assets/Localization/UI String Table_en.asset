@@ -42,30 +42,6 @@ MonoBehaviour:
     m_Localized: FOV                    Min
     m_Metadata:
       m_Items: []
-  - m_Id: 12639089451008
-    m_Localized: Bored Rate
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13853856358400
-    m_Localized: Happy Factor
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13903898599424
-    m_Localized: Relaxed Factor
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13924807204864
-    m_Localized: Angry Factor
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13946818912256
-    m_Localized: Sad Factor
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13963310915584
-    m_Localized: Surprised Factor
-    m_Metadata:
-      m_Items: []
   - m_Id: 16933343715328
     m_Localized: API Type
     m_Metadata:
@@ -105,7 +81,7 @@ MonoBehaviour:
       -
       The following variables are sent as inputs (see manual for details)
 
-      {{bored}},{{current_datetime}},{{current_pose}},
+      {{current_datetime}},{{current_pose}},
 
       {{current_emotion}},{{spatial_context}},{{available_furniture}},
 

@@ -35,7 +35,6 @@ VRM1.0キャラクターが箱庭空間で自律行動し、ユーザーとの�
 │ │ ExternalActionFeedController - 外部アクションフィード購読/公開│ │
 │ │ CronScheduler            - 定期LLMリクエスト            │ │
 │ │ IdleChatController       - 放置時の自律リクエスト       │ │
-│ │ BoredomController        - 退屈度管理                   │ │
 │ │ SpatialContextProvider   - 空間コンテキスト生成         │ │
 │ │ WebLLMBridge             - WebLLM jslib C#ブリッジ     │ │
 │ │ LLMConfigManager         - API設定保存（PlayerPrefs）   │ │
@@ -2318,7 +2317,6 @@ Difyアプリ側の Chatflow Start ノードで入力変数を定義し、LLMノ
 | `current_datetime` | テキスト入力 | 48 | 現在日時 | `yyyy-MM-dd HH:mm (ddd)` 形式、約25文字 |
 | `current_pose` | テキスト入力 | 48 | 現在のaction | "idle", "move" 等 |
 | `current_emotion` | テキスト入力 | 128 | 現在の感情 | "neutral", "happy" 等 |
-| `bored` | テキスト入力 | 8 | 退屈ポイント | 0-100 の整数文字列 |
 | `spatial_context` | 段落 | 4000 | 空間認識JSON | SpatialContextProvider出力。家具・ターゲット数に比例して増加 |
 | `available_furniture` | 段落 | 2000 | 利用可能家具リスト | FurnitureManager出力。1家具あたり約60文字 |
 | `available_room_targets` | 段落 | 1000 | ルームターゲットリスト | RoomTargetManager出力。1ターゲットあたり約20文字 |
@@ -2347,7 +2345,7 @@ Dify アプリ側のプロンプトに直接記述する想定（キャラクタ
 ##### Dify ユーザー向けセットアップ
 
 1. Dify Chatflow アプリの **Start ノード** で入力変数（上記一覧）を定義
-2. **LLM ノード** のシステムプロンプトで変数を参照（例: `{{#start.bored#}}`）
+2. **LLM ノード** のシステムプロンプトで変数を参照（例: `{{#start.current_pose#}}`）
 3. 会話履歴は Dify が `conversation_id` で自動管理するため、特別な設定は不要
 
 ### MainCamera Dynamic Control（DynamicCameraController）
@@ -3255,102 +3253,6 @@ UIを隠すだけでは PlayerPrefs 復元や Import で有効化され得るた
 （入室演出の一部として意図的）。フィード運用で内蔵LLMの挨拶を止めたい場合は
 Entry プロンプト欄を空にする（空欄で送信無効）。
 
-### 退屈ポイント（BoredomController）
-
-キャラクターの「退屈度」を数値で管理し、LLMの行動選択に影響を与えるシステム。
-LLMは命を持たない＝寿命がない＝時間が惜しいという概念がないため、
-時間経過による不満をシミュレートすることで、ユーザーに従順すぎない性格を実現する。
-
-namespace: `CyanNook.Character`
-
-#### フィールド
-
-| フィールド | 型 | デフォルト | 説明 |
-|-----------|-----|---------|------|
-| `increaseRate` | `float` | `1` | 退屈ポイント自然増加レート（ポイント/分）。0で自然増加OFF |
-| `happyFactor` | `float` | `-3.0` | happy感情の退屈度係数（負=退屈が減る） |
-| `relaxedFactor` | `float` | `-1.5` | relaxed感情の退屈度係数（負=退屈が減る） |
-| `angryFactor` | `float` | `2.0` | angry感情の退屈度係数（正=退屈が増える） |
-| `sadFactor` | `float` | `3.0` | sad感情の退屈度係数（正=退屈が増える） |
-| `surprisedFactor` | `float` | `1.0` | surprised感情の増幅係数（常に絶対値として使用） |
-| `_bored` | `float` | `0` | 現在の退屈ポイント（0-100）。Inspector表示 |
-
-#### プロパティ・メソッド
-
-| プロパティ/メソッド | 説明 |
-|-------------------|------|
-| `Bored` (float) | 現在の退屈ポイント（0-100） |
-| `BoredInt` (int) | プロンプト用の整数値 |
-| `ApplyEmotionDelta(EmotionData)` | LLMレスポンスの感情データに基づいて退屈度を変動 |
-| `SetPaused(bool)` | 蓄積の一時停止/再開（Sleep/Outing中に使用） |
-| `Reset()` | 0にリセット（Outing帰還時等に使用） |
-
-#### 値の増減ルール
-
-退屈度は2つの独立したメカニズムで変動する:
-
-**1. 自然増加（Update毎フレーム）:**
-```
-_bored += increaseRate / 60 * deltaTime
-上限: 100
-```
-会話がない時間が続くと退屈が蓄積する。increaseRate=0で自然増加を無効化可能。
-
-**2. 感情ベース変動（LLMレスポンス受信時）:**
-```
-baseDelta = (happy × happyFactor) + (sad × sadFactor) + (relaxed × relaxedFactor) + (angry × angryFactor)
-surpriseMultiplier = (surprised + 1.0) × |surprisedFactor|
-delta = baseDelta × surpriseMultiplier
-
-_bored = Clamp(_bored + delta, 0, 100)
-```
-
-- ポジティブな感情（happy, relaxed）は負の係数で退屈を減少させる
-- ネガティブな感情（angry, sad）は正の係数で退屈を増加させる
-- surprised は方向を変えずに増減幅を増幅する（(surprised+1.0)で最低1.0倍保証）
-- 係数はユーザーがUI設定パネルで自由に変更可能（ツンデレ等の性格カスタマイズ）
-
-#### 呼び出し元
-
-| 呼び出し元 | メソッド | タイミング |
-|-----------|---------|-----------|
-| `ChatManager.HandleLLMResponse()` | `ApplyEmotionDelta()` | LLM応答の感情データ受信時 |
-| `SleepController` | `SetPaused(true/false)` | Sleep開始/終了時 |
-| `OutingController` | `SetPaused(true/false)` | Outing開始/終了時 |
-
-#### プロンプトへの連携
-
-`ChatManager.ReplaceDynamicPlaceholders()` で `{bored}` プレースホルダを置換。
-プロンプトで退屈度に応じた感情選択の指示を記述することで、
-高退屈時にsadやangryを選びやすくなるなどの性格変化を実現する。
-
-#### IdleChatとの連携
-
-BoredomControllerとIdleChatControllerは独立して動作するが、相補的な関係にある:
-
-```
-[ユーザー無入力]
-    ↓
-BoredomController: bored値が時間経過で自然増加
-IdleChatController: cooldownDuration経過後にSendAutoRequest()
-    ↓
-LLMリクエスト時: プロンプトに {bored} = 高い値
-    ↓
-LLM応答: 退屈度を反映した感情・行動選択
-    ↓
-感情データ → ApplyEmotionDelta() → bored値変動
-（ポジティブ感情: 減少 / ネガティブ感情: 増加）
-```
-
-#### 感情係数のカスタマイズ例
-
-| 性格パターン | happyFactor | relaxedFactor | angryFactor | sadFactor | surprisedFactor |
-|-------------|------------|--------------|------------|----------|----------------|
-| デフォルト | -3.0 | -1.5 | 2.0 | 3.0 | 1.0 |
-| ツンデレ | -3.0 | -1.5 | -2.0 | 3.0 | 1.0 |
-| 感情的 | -5.0 | -2.0 | 4.0 | 5.0 | 2.0 |
-| 穏やか | -1.0 | -1.0 | 0.5 | 1.0 | 0.5 |
-
 ### Sleep System（睡眠システム）
 
 LLMが `action:interact_sleep` を返した時に開始される睡眠状態の管理システム。
@@ -3379,7 +3281,6 @@ LLMが `action:interact_sleep` を返した時に開始される睡眠状態の�
   ├─ TTS無効（音声合成を行わない）
   ├─ ストリーミング中もヘッダー・テキスト・フィールドを抑制（ChatManager）
   ├─ LLM応答の action/target/emote は無視（sleep状態維持）
-  ├─ BoredomController の蓄積を停止
   ├─ Vision画像キャプチャ抑制（IsVisionSuppressed）
   ├─ LightControlTrackクリップ（lightsOn=false）でライト消灯（リアルタイムLight + Emission + Lightmap OFF）
   └─ アプリ終了 → 再起動時もsleepループから再開（startOffで起動時から消灯）
@@ -3416,7 +3317,7 @@ LLMが `action:interact_sleep` を返した時に開始される睡眠状態の�
 
 | メソッド | 説明 |
 |---------|------|
-| `EnterSleep(int durationMinutes, string furnitureId)` | 睡眠状態に遷移。タイマー設定、PlayerPrefs保存、IdleChat停止、Boredom停止（ライト制御はLightControlTrackに移行） |
+| `EnterSleep(int durationMinutes, string furnitureId)` | 睡眠状態に遷移。タイマー設定、PlayerPrefs保存、IdleChat停止（ライト制御はLightControlTrackに移行） |
 | `ExitSleep(Action onWakeUpComplete)` | 起床処理。interact_sleep のloop脱出 → ed再生（CancelRegionスキップ） → Idle遷移 → コールバック |
 | `WakeUpWithMessage(Action<LLMResponseData> onEdComplete)` | メッセージ付き起床。ed開始と同時にLLM送信を許可し、ed再生中にレスポンスをキューする。ed完了後に `onEdComplete(queuedResponse)` を呼び出す（null=LLM未応答） |
 | `QueueWakeUpResponse(LLMResponseData response)` | 起床ed再生中にLLMレスポンスをキューする（ChatManagerから呼び出し） |
@@ -3561,8 +3462,7 @@ ExitSleep時には `_pendingDreamMessage` をリセットする。
 │   │   └─ interact_sleep の ed phase 全体を再生
 │   └─ ed完了 → sleep状態OFF（PlayerPrefs保存）
 ├─② IdleChatController再開
-├─③ BoredomController再開
-└─④ 通常のアイドル動作へ
+└─③ 通常のアイドル動作へ
 ```
 
 ##### トリガー3: アプリ再起動（タイマー超過済み）
@@ -3588,7 +3488,7 @@ RestoreSleep(animationController, navigationController):
 │   ├─ BlendPivotをtarget位置に移動、VRMローカル座標をリセット
 │   └─ furniture.Occupy()
 ├─ animationController.PlayState(Interact, "interact_sleep01", resumeAtLoop, skipBlend)
-├─ IdleChat停止、Boredom停止
+├─ IdleChat停止
 └─ ライトはRoomLightControllerのstartOffで起動時から消灯済み
 ```
 
@@ -3606,7 +3506,6 @@ RestoreSleep()
 ├─ FurnitureManager から該当家具を検索
 │   ├─ 見つかった → その家具で interact_sleep 開始（ループリージョンから直接開始）
 │   └─ 見つからない → sleep_state OFF → 通常起動にフォールバック
-├─ BoredomController 停止
 ├─ IdleChatController 停止
 └─ 夢タイマー開始
 ```
@@ -3618,7 +3517,6 @@ RestoreSleep()
 | システム | Sleep中の動作 |
 |---------|--------------|
 | IdleChatController | 停止（夢タイマーに切替） |
-| BoredomController | 蓄積停止（_bored値は維持） |
 | LookAtController | 前方固定（lookForward）またはsleepポーズ準拠 |
 | DynamicCameraController | 通常動作（カメラはsleep中も動く） |
 
@@ -3671,7 +3569,6 @@ IncrementalJsonFieldParser で `sleep_duration` フィールドを検出した�
 | `Scripts/Chat/ChatManager.cs` | Wake-up並行LLM送信、ストリーミング応答抑制、レスポンスキュー |
 | `Scripts/Chat/LlmStreamHandler.cs` | 不完全JSON修復（StreamSeparatorProcessor.RepairIncompleteJson） |
 | `Scripts/Chat/IdleChatController.cs` | Sleep中の停止/再開 |
-| `Scripts/Character/BoredomController.cs` | Sleep中の蓄積停止 |
 
 ### Outing System（外出システム）
 
@@ -3703,7 +3600,6 @@ LLMが `action:interact_exit` を返した時に開始される外出状態の�
   ├─ キャラクター非表示（VrmLoader.SetMeshVisibility(false)）
   ├─ 定期的にoutingメッセージをLLMに送信
   ├─ IdleChatController 停止
-  ├─ BoredomController 蓄積停止
   ├─ UI「お出かけ中…」表示（LLM応答でも上書きしない）+ 「Come Home」ボタン表示
   ├─ Vision画像キャプチャ抑制（IsVisionSuppressed）
   └─ TTS・ストリーミング抑制（ChatManager側で制御）
@@ -3728,8 +3624,8 @@ LLMが `action:interact_exit` を返した時に開始される外出状態の�
 
 | メソッド | 説明 |
 |---------|------|
-| `EnterOuting()` | 外出状態に遷移。キャラクター非表示、IdleChat/Boredom停止、UI表示 |
-| `ExitOuting()` | 外出状態を解除。IdleChat/Boredom再開、UI表示解除 |
+| `EnterOuting()` | 外出状態に遷移。キャラクター非表示、IdleChat停止、UI表示 |
+| `ExitOuting()` | 外出状態を解除。IdleChat再開、UI表示解除 |
 | `PlayEntry(Action onComplete, bool skipBlend, bool suppressEntryPrompt)` | 入室アニメーション再生。ドアentry point配置 → NavMeshAgent無効化 → Root Motion移動 → 完了後Agent再有効化。`suppressEntryPrompt=true` で通常のEntry Prompt送信を抑制（Cron帰宅時用） |
 | `bool IsOutside` | 外出中かどうか |
 | `bool IsPlayingEntry` | 入室アニメーション再生中か |
@@ -3959,7 +3855,6 @@ AvatarSettingsPanelのロックトグル（デフォルトON）で `responseForm
 | `{available_furniture}` | `FurnitureManager.GenerateFurnitureListForPrompt()` | 部屋内の利用可能家具リスト |
 | `{available_room_targets}` | `RoomTargetManager.GenerateTargetListForPrompt()` | 部屋内の名前付きターゲットリスト |
 | `{spatial_context}` | `SpatialContextProvider.GenerateSpatialContextJson()` | 空間認識JSON（方向・距離付き） |
-| `{bored}` | `BoredomController.BoredInt` | 退屈ポイント（0-100の整数） |
 | `{visible_objects}` | `VisibleObjectsProvider.GenerateVisibleObjectsText()` | キャラクターカメラの視界内にあるオブジェクトの説明リスト（Vision有効時のみ） |
 
 #### SpatialContextProvider（空間認識）
@@ -4191,10 +4086,6 @@ VRMモデル、カメラ、プロンプトの設定。
   - 有効範囲: 1.0 ～ 179.0、UIには `GetMinFov()` で現在値を表示
 - **Max FOV**: `DynamicCameraController.SetMaxFov()` で最大FOV設定（遠距離時・広角）
   - 有効範囲: 1.0 ～ 179.0、UIには `GetMaxFov()` で現在値を表示
-- **Bored Rate**: `BoredomController.increaseRate` の設定（ポイント/分、0-10、0で自然増加OFF）
-  - `onEndEdit` で即時反映、Clamp(0, 10)適用
-- **Emotion Factors**: 感情ベース退屈度係数（happy/relaxed/angry/sad/surprised）
-  - 各感情が退屈度に与える影響の強さと方向を設定（負=退屈減少、正=退屈増加）
   - surprisedは増減幅の増幅係数（絶対値として使用）
   - `onEndEdit` で即時反映
 - **Character Prompt**: ChatManager.characterPrompt の編集（MultiLine InputField）
@@ -4207,8 +4098,8 @@ VRMモデル、カメラ、プロンプトの設定。
   - `minSleepDurationInputField`: 最小睡眠時間（分）
   - `maxSleepDurationInputField`: 最大睡眠時間（分）
   - `onEndEdit` で `SleepController` の setter 経由即時反映（PlayerPrefs保存は SleepController の責務）
-- **Save**: VRMファイル名/プロンプト/退屈レート/感情係数/ロック状態をPlayerPrefsに保存、カメラ設定は `DynamicCameraController.SaveSettings()` に委譲
-  - AvatarSettingsPanelが保存: `avatar_vrmFileName` (string), `avatar_characterPrompt` (string), `avatar_responseFormat` (string), `avatar_responseFormatLocked` (int), `avatar_boredRate` (float), `avatar_boredFactorHappy` (float), `avatar_boredFactorRelaxed` (float), `avatar_boredFactorAngry` (float), `avatar_boredFactorSad` (float), `avatar_boredFactorSurprised` (float)
+- **Save**: VRMファイル名/プロンプト/ロック状態をPlayerPrefsに保存、カメラ設定は `DynamicCameraController.SaveSettings()` に委譲
+  - AvatarSettingsPanelが保存: `avatar_vrmFileName` (string), `avatar_characterPrompt` (string), `avatar_responseFormat` (string), `avatar_responseFormatLocked` (int)
   - DynamicCameraControllerが保存: `camera_height` (float), `camera_lookAtEnabled` (int), `camera_minFov` (float), `camera_maxFov` (float)
 - **Reload**: `CharacterSetup.ReloadVrm(selectedFileName)` でモデル再読み込み
   - 内部で `VrmLoader.DisposeCurrentVrm()` + `LoadVrmAsync()` を呼び出し
@@ -4516,7 +4407,7 @@ unityroom は **`Build` フォルダ4ファイル + `StreamingAssets` のみア�
 
 | カテゴリ | キー数 | 主なキー |
 |---------|--------|---------|
-| Avatar | 10 | `avatar_vrmFileName`, `avatar_characterPrompt`, `avatar_responseFormat`, `avatar_boredRate`, `avatar_boredFactor*`（感情係数5種）等 |
+| Avatar | 4 | `avatar_vrmFileName`, `avatar_characterPrompt`, `avatar_responseFormat`, `avatar_responseFormatLocked` |
 | Camera | 4 | `camera_height`, `camera_lookAtEnabled`, `camera_minFov`, `camera_maxFov` |
 | LLM | 6 | `llm_config`, `llm_useVision`, `llm_maxHistory`, `llm_cameraPreview`, `llm_webCam`, `llm_screenCapture` |
 | 定期実行 | 1 | `periodic_enabled` |
@@ -5071,8 +4962,7 @@ Face (VRM Expression) は Facial Timeline で制御（FacialTimelineData 設定�
 | `WebCamDisplayController` | ユーザーWebカメラ映像をシーン内Quadに表示 |
 | `ScreenCaptureDisplayController` | PC: ユーザーのデスクトップ/ウィンドウ画面をシーン内Quadに表示（Screen Capture API）。モバイル: 背面カメラにフォールバック |
 | `IdleChatController` | 自律リクエスト制御（タイマー管理、自動LLMリクエスト送信） |
-| `BoredomController` | 退屈ポイント管理（時間経過で自然増加、LLMレスポンスの感情データで増減、プロンプト連携） |
-| `SleepController` | 睡眠状態管理。夢メッセージ定期送信、起床タイマー（sleep_duration）、PlayerPrefs永続化、アプリ起動時復元。Sleep中はIdleChat停止・Boredom停止・応答抑制（Zzz...表示） |
+| `SleepController` | 睡眠状態管理。夢メッセージ定期送信、起床タイマー（sleep_duration）、PlayerPrefs永続化、アプリ起動時復元。Sleep中はIdleChat停止・応答抑制（Zzz...表示） |
 | `LipSyncController` | リップシンク統合制御。TextOnly（テキスト口パク）/ Mora（VOICEVOX母音同期）/ Simulated（Web Speech API推定）/ Amplitude（AudioSource振幅）の4モード。TTS有効時はTextOnlyモード自動抑制 |
 | `CharacterController` | LLMレスポンスのaction/target/emoteルーティング、サブコントローラ統合管理、Talk状態と他actionの連携管理、RoomTarget移動/LookAt、口パク開始。`ProcessResponse()`で外部（DebugUI等）からの直接呼び出しに対応 |
 | `DynamicTargetController` | clock/distance/heightに基づく動的ターゲット位置計算（NavMeshAgent、段階的NavMesh検索、回避システム除外）。LookAtTarget子オブジェクトでheight管理 |
@@ -7017,7 +6907,6 @@ Assets/
 │   │   ├── RoomTargetManager.cs       ← 名前付きターゲット管理（mirror, window等）
 │   │   ├── SleepController.cs        ← 睡眠状態管理・夢タイマー・起床処理・PlayerPrefs永続化
 │   │   ├── OutingController.cs       ← 外出状態管理・入退室アニメーション
-│   │   ├── BoredomController.cs      ← 退屈度管理
 │   │   ├── RootMotionForwarder.cs / TimelineBindingData.cs / TransitionRuleData.cs
 │   │   ├── CharacterSetup.cs         ← VRM読み込み・全コンポーネント初期化・接続・Rendering Layer Mask/Culling Layer設定
 │   │   └── VrmLoader.cs

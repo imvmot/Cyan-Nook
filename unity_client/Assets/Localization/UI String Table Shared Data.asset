@@ -39,30 +39,6 @@ MonoBehaviour:
     m_Key: avatar.fovMin
     m_Metadata:
       m_Items: []
-  - m_Id: 12639089451008
-    m_Key: avatar.boredRate
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13853856358400
-    m_Key: avatar.happyFactor
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13903898599424
-    m_Key: avatar.relaxedFactor
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13924807204864
-    m_Key: avatar.angryFactor
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13946818912256
-    m_Key: avatar.sadFactor
-    m_Metadata:
-      m_Items: []
-  - m_Id: 13963310915584
-    m_Key: avatar.surprisedFactor
-    m_Metadata:
-      m_Items: []
   - m_Id: 16933343715328
     m_Key: llm.apiType
     m_Metadata:

@@ -51,9 +51,6 @@ namespace CyanNook.Character
         [Tooltip("VRMモデルの全GameObjectに設定するLayer（Light cullingMask用）。-1で変更しない")]
         public int vrmCullingLayer = -1;
 
-        [Header("Boredom")]
-        public BoredomController boredomController;
-
         [Header("Sleep")]
         public SleepController sleepController;
 
@@ -189,7 +186,6 @@ namespace CyanNook.Character
                 sleepController.interactionController = interactionController;
                 sleepController.furnitureManager = furnitureManager;
                 sleepController.chatManager = chatManager;
-                sleepController.boredomController = boredomController;
                 sleepController.vrmLoader = vrmLoader;
                 Debug.Log("[CharacterSetup] SleepController references set");
             }
@@ -202,7 +198,6 @@ namespace CyanNook.Character
                 outingController.furnitureManager = furnitureManager;
                 outingController.chatManager = chatManager;
                 outingController.vrmLoader = vrmLoader;
-                outingController.boredomController = boredomController;
                 outingController.uiController = uiController;
                 Debug.Log("[CharacterSetup] OutingController references set");
             }
@@ -311,7 +306,6 @@ namespace CyanNook.Character
             {
                 chatManager.talkController = talkController;
                 chatManager.expressionController = expressionController;
-                chatManager.boredomController = boredomController;
                 chatManager.sleepController = sleepController;
                 chatManager.outingController = outingController;
                 if (cameraController != null)

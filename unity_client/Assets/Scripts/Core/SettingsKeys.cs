@@ -39,15 +39,5 @@ namespace CyanNook.Core
 
         /// <summary>アバター: レスポンスフォーマットプロンプト（AvatarSettingsPanelが保存 / ChatManagerが復元）</summary>
         public const string ResponseFormat = "avatar_responseFormat";
-
-        /// <summary>退屈度: 自然増加レート（AvatarSettingsPanelが保存 / BoredomControllerが復元）</summary>
-        public const string BoredRate = "avatar_boredRate";
-
-        /// <summary>退屈度: 感情係数（AvatarSettingsPanelが保存 / BoredomControllerが復元）</summary>
-        public const string BoredFactorHappy = "avatar_boredFactorHappy";
-        public const string BoredFactorRelaxed = "avatar_boredFactorRelaxed";
-        public const string BoredFactorAngry = "avatar_boredFactorAngry";
-        public const string BoredFactorSad = "avatar_boredFactorSad";
-        public const string BoredFactorSurprised = "avatar_boredFactorSurprised";
     }
 }

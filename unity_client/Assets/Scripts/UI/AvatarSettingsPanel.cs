@@ -18,23 +18,16 @@ namespace CyanNook.UI
     /// </summary>
     public class AvatarSettingsPanel : MonoBehaviour
     {
-        // PlayerPrefsキー（復元は各コントローラー側: CharacterSetup/ChatManager/BoredomController）
+        // PlayerPrefsキー（復元は各コントローラー側: CharacterSetup/ChatManager）
         private const string PrefKey_VrmFileName = SettingsKeys.VrmFileName;
         private const string PrefKey_CharacterPrompt = SettingsKeys.CharacterPrompt;
         private const string PrefKey_ResponseFormat = SettingsKeys.ResponseFormat;
         private const string PrefKey_ResponseFormatLocked = "avatar_responseFormatLocked";
-        private const string PrefKey_BoredRate = SettingsKeys.BoredRate;
-        private const string PrefKey_BoredFactorHappy = SettingsKeys.BoredFactorHappy;
-        private const string PrefKey_BoredFactorRelaxed = SettingsKeys.BoredFactorRelaxed;
-        private const string PrefKey_BoredFactorAngry = SettingsKeys.BoredFactorAngry;
-        private const string PrefKey_BoredFactorSad = SettingsKeys.BoredFactorSad;
-        private const string PrefKey_BoredFactorSurprised = SettingsKeys.BoredFactorSurprised;
 
         [Header("References")]
         public CharacterSetup characterSetup;
         public ChatManager chatManager;
         public DynamicCameraController cameraController;
-        public BoredomController boredomController;
         public SleepController sleepController;
 
         [Header("UI - Model")]
@@ -57,26 +50,6 @@ namespace CyanNook.UI
 
         [Tooltip("最大FOV（遠距離時・広角）")]
         public TMP_InputField maxFovInputField;
-
-        [Header("UI - Boredom")]
-        [Tooltip("退屈ポイント自然増加レート入力（ポイント/分、0で機能OFF）")]
-        public TMP_InputField boredRateInputField;
-
-        [Header("UI - Emotion Factors")]
-        [Tooltip("happy感情の退屈度係数")]
-        public TMP_InputField happyFactorInputField;
-
-        [Tooltip("relaxed感情の退屈度係数")]
-        public TMP_InputField relaxedFactorInputField;
-
-        [Tooltip("angry感情の退屈度係数")]
-        public TMP_InputField angryFactorInputField;
-
-        [Tooltip("sad感情の退屈度係数")]
-        public TMP_InputField sadFactorInputField;
-
-        [Tooltip("surprised感情の増幅係数")]
-        public TMP_InputField surprisedFactorInputField;
 
         [Header("UI - Sleep")]
         // 睡眠時間はキャラ性の設定（定期実行OFFでも睡眠演出は発生するため
@@ -122,8 +95,8 @@ namespace CyanNook.UI
         }
 
         // 保存済み設定の復元は各コントローラー側で行う
-        // （VRMファイル名=CharacterSetup.Awake、プロンプト=ChatManager.Awake、
-        // 退屈度=BoredomController.Awake。パネルの初期アクティブ状態に依存させないため）
+        // （VRMファイル名=CharacterSetup.Awake、プロンプト=ChatManager.Awake。
+        // パネルの初期アクティブ状態に依存させないため）
 
         private void OnEnable()
         {
@@ -174,12 +147,6 @@ namespace CyanNook.UI
                 maxFovInputField.onEndEdit.AddListener(OnMaxFovChanged);
             }
 
-            // 退屈ポイントレート変更
-            if (boredRateInputField != null)
-            {
-                boredRateInputField.onEndEdit.AddListener(OnBoredRateChanged);
-            }
-
             // 睡眠時間変更
             if (defaultSleepDurationInputField != null)
                 defaultSleepDurationInputField.onEndEdit.AddListener(OnDefaultSleepDurationChanged);
@@ -187,18 +154,6 @@ namespace CyanNook.UI
                 minSleepDurationInputField.onEndEdit.AddListener(OnMinSleepDurationChanged);
             if (maxSleepDurationInputField != null)
                 maxSleepDurationInputField.onEndEdit.AddListener(OnMaxSleepDurationChanged);
-
-            // 感情係数変更
-            if (happyFactorInputField != null)
-                happyFactorInputField.onEndEdit.AddListener((v) => OnEmotionFactorChanged(v, happyFactorInputField, f => boredomController.happyFactor = f));
-            if (relaxedFactorInputField != null)
-                relaxedFactorInputField.onEndEdit.AddListener((v) => OnEmotionFactorChanged(v, relaxedFactorInputField, f => boredomController.relaxedFactor = f));
-            if (angryFactorInputField != null)
-                angryFactorInputField.onEndEdit.AddListener((v) => OnEmotionFactorChanged(v, angryFactorInputField, f => boredomController.angryFactor = f));
-            if (sadFactorInputField != null)
-                sadFactorInputField.onEndEdit.AddListener((v) => OnEmotionFactorChanged(v, sadFactorInputField, f => boredomController.sadFactor = f));
-            if (surprisedFactorInputField != null)
-                surprisedFactorInputField.onEndEdit.AddListener((v) => OnEmotionFactorChanged(v, surprisedFactorInputField, f => boredomController.surprisedFactor = f));
 
             // レスポンスフォーマットのロックトグル
             if (responseFormatLockToggle != null)
@@ -231,8 +186,6 @@ namespace CyanNook.UI
                 minFovInputField.onEndEdit.RemoveListener(OnMinFovChanged);
             if (maxFovInputField != null)
                 maxFovInputField.onEndEdit.RemoveListener(OnMaxFovChanged);
-            if (boredRateInputField != null)
-                boredRateInputField.onEndEdit.RemoveListener(OnBoredRateChanged);
             if (defaultSleepDurationInputField != null)
                 defaultSleepDurationInputField.onEndEdit.RemoveListener(OnDefaultSleepDurationChanged);
             if (minSleepDurationInputField != null)
@@ -402,27 +355,6 @@ namespace CyanNook.UI
                 maxFovInputField.text = cameraController.GetMaxFov().ToString("F1");
             }
 
-            // 退屈ポイントレート
-            if (boredRateInputField != null && boredomController != null)
-            {
-                boredRateInputField.text = boredomController.increaseRate.ToString("F1");
-            }
-
-            // 感情係数
-            if (boredomController != null)
-            {
-                if (happyFactorInputField != null)
-                    happyFactorInputField.text = boredomController.happyFactor.ToString("F1");
-                if (relaxedFactorInputField != null)
-                    relaxedFactorInputField.text = boredomController.relaxedFactor.ToString("F1");
-                if (angryFactorInputField != null)
-                    angryFactorInputField.text = boredomController.angryFactor.ToString("F1");
-                if (sadFactorInputField != null)
-                    sadFactorInputField.text = boredomController.sadFactor.ToString("F1");
-                if (surprisedFactorInputField != null)
-                    surprisedFactorInputField.text = boredomController.surprisedFactor.ToString("F1");
-            }
-
             // 睡眠時間
             if (sleepController != null)
             {
@@ -521,23 +453,6 @@ namespace CyanNook.UI
         }
 
         // ─────────────────────────────────────
-        // 退屈ポイントレート
-        // ─────────────────────────────────────
-
-        private void OnBoredRateChanged(string value)
-        {
-            if (boredomController == null) return;
-
-            if (float.TryParse(value, out float rate))
-            {
-                rate = Mathf.Clamp(rate, 0f, 10f);
-                boredomController.increaseRate = rate;
-                boredRateInputField.text = rate.ToString("F1");
-                Debug.Log($"[AvatarSettingsPanel] Bored rate: {rate} pt/min");
-            }
-        }
-
-        // ─────────────────────────────────────
         // 睡眠時間
         // ─────────────────────────────────────
 
@@ -568,22 +483,6 @@ namespace CyanNook.UI
             {
                 sleepController.SetMaxSleepDuration(minutes);
                 Debug.Log($"[AvatarSettingsPanel] Sleep max duration: {minutes}min");
-            }
-        }
-
-        // ─────────────────────────────────────
-        // 感情係数
-        // ─────────────────────────────────────
-
-        private void OnEmotionFactorChanged(string value, TMP_InputField field, System.Action<float> setter)
-        {
-            if (boredomController == null) return;
-
-            if (float.TryParse(value, out float factor))
-            {
-                setter(factor);
-                field.text = factor.ToString("F1");
-                Debug.Log($"[AvatarSettingsPanel] Emotion factor updated: {factor}");
             }
         }
 
@@ -639,22 +538,6 @@ namespace CyanNook.UI
             if (responseFormatLockToggle != null)
             {
                 PlayerPrefs.SetInt(PrefKey_ResponseFormatLocked, responseFormatLockToggle.isOn ? 1 : 0);
-            }
-
-            // 退屈ポイントレート
-            if (boredomController != null)
-            {
-                PlayerPrefs.SetFloat(PrefKey_BoredRate, boredomController.increaseRate);
-            }
-
-            // 感情係数
-            if (boredomController != null)
-            {
-                PlayerPrefs.SetFloat(PrefKey_BoredFactorHappy, boredomController.happyFactor);
-                PlayerPrefs.SetFloat(PrefKey_BoredFactorRelaxed, boredomController.relaxedFactor);
-                PlayerPrefs.SetFloat(PrefKey_BoredFactorAngry, boredomController.angryFactor);
-                PlayerPrefs.SetFloat(PrefKey_BoredFactorSad, boredomController.sadFactor);
-                PlayerPrefs.SetFloat(PrefKey_BoredFactorSurprised, boredomController.surprisedFactor);
             }
 
             PlayerPrefs.Save();

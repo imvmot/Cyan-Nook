@@ -53,12 +53,6 @@ namespace CyanNook.Core
             new SettingEntry(SettingsKeys.CharacterPrompt, PrefType.String),
             new SettingEntry(SettingsKeys.ResponseFormat, PrefType.String),
             new SettingEntry("avatar_responseFormatLocked", PrefType.Int),
-            new SettingEntry(SettingsKeys.BoredRate, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorHappy, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorRelaxed, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorAngry, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorSad, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorSurprised, PrefType.Float),
 
             // Camera
             new SettingEntry("camera_height", PrefType.Float),

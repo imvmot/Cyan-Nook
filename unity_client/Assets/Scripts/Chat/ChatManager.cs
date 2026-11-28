@@ -28,10 +28,6 @@ namespace CyanNook.Chat
         public TalkController talkController;
         public CharacterExpressionController expressionController;
 
-        [Header("Boredom")]
-        [Tooltip("退屈ポイントコントローラー")]
-        public BoredomController boredomController;
-
         [Header("Sleep")]
         [Tooltip("睡眠状態コントローラー")]
         public SleepController sleepController;
@@ -798,7 +794,6 @@ namespace CyanNook.Chat
             public string furnitureList;
             public string roomTargetList;
             public string spatialContext;
-            public string bored;
             public string visibleObjects;
         }
 
@@ -815,7 +810,6 @@ namespace CyanNook.Chat
                 furnitureList = furnitureManager?.GenerateFurnitureListForPrompt() ?? "  - なし",
                 roomTargetList = roomTargetManager?.GenerateTargetListForPrompt() ?? "  - なし",
                 spatialContext = spatialContextProvider?.GenerateSpatialContextJson() ?? "{}",
-                bored = (boredomController?.BoredInt ?? 0).ToString(),
                 // 視界内オブジェクト（Vision有効 かつ 抑制されていない場合のみ）
                 visibleObjects = (useVision && !IsVisionSuppressed && visibleObjectsProvider != null)
                     ? visibleObjectsProvider.GenerateVisibleObjectsText() : ""
@@ -858,7 +852,6 @@ namespace CyanNook.Chat
             text = text.Replace("{available_furniture}", contextValues.furnitureList);
             text = text.Replace("{available_room_targets}", contextValues.roomTargetList);
             text = text.Replace("{spatial_context}", contextValues.spatialContext);
-            text = text.Replace("{bored}", contextValues.bored);
             text = text.Replace("{visible_objects}", contextValues.visibleObjects);
 
             return text;
@@ -878,7 +871,6 @@ namespace CyanNook.Chat
                 ["available_furniture"] = furnitureManager?.GenerateFurnitureListForPrompt() ?? "なし",
                 ["available_room_targets"] = roomTargetManager?.GenerateTargetListForPrompt() ?? "なし",
                 ["spatial_context"] = spatialContextProvider?.GenerateSpatialContextJson() ?? "{}",
-                ["bored"] = (boredomController?.BoredInt ?? 0).ToString(),
                 ["visible_objects"] = (useVision && !IsVisionSuppressed && visibleObjectsProvider != null)
                     ? visibleObjectsProvider.GenerateVisibleObjectsText() : ""
             };
@@ -1208,12 +1200,6 @@ namespace CyanNook.Chat
             if (!_incrementalFieldsApplied && expressionController != null && response.emotion != null)
             {
                 expressionController.SetEmotion(response.emotion);
-            }
-
-            // 感情ベースの退屈度変動
-            if (boredomController != null && response.emotion != null)
-            {
-                boredomController.ApplyEmotionDelta(response.emotion);
             }
 
             _incrementalFieldsApplied = false;

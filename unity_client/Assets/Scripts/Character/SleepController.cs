@@ -32,7 +32,6 @@ namespace CyanNook.Character
         public InteractionController interactionController;
         public FurnitureManager furnitureManager;
         public IdleChatController idleChatController;
-        public BoredomController boredomController;
         public VrmLoader vrmLoader;
         [Header("Sleep Timer")]
         [Tooltip("sleep_duration 未指定時のデフォルト値（分）")]
@@ -437,10 +436,6 @@ namespace CyanNook.Character
             if (idleChatController != null)
             {
                 idleChatController.SetPaused(paused);
-            }
-            if (boredomController != null)
-            {
-                boredomController.SetPaused(paused);
             }
         }
 
