@@ -28,9 +28,6 @@ namespace CyanNook.Character
         public RoomTargetManager roomTargetManager;
         public LipSyncController lipSyncController;
 
-        [Header("Boredom")]
-        public BoredomController boredomController;
-
         [Header("Sleep")]
         public SleepController sleepController;
 

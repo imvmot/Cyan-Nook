@@ -1,0 +1,14 @@
+# go2rtc を使う場合に重ねる設定 (任意機能。カメラ中継 docker-compose.cam.yml と一緒に使う)
+# 使い方:
+#   cp go2rtc.yaml.example go2rtc.yaml   # カメラの URL を書き換える
+#   docker compose -f docker-compose.yml -f docker-compose.cam.yml -f docker-compose.go2rtc.yml up -d
+# 中継の .env では CAMn_URL=http://go2rtc:1984/api/frame.jpeg?src=<ストリーム名> のように指定する
+services:
+  go2rtc:
+    image: alexxit/go2rtc
+    container_name: cyan-go2rtc
+    restart: unless-stopped
+    # ポートは公開しない (cyan-feed の nginx からサービス名 go2rtc で使う)。
+    # go2rtc の Web 画面で動作確認したい時だけ、一時的に - "1984:1984" を足す
+    volumes:
+      - ./go2rtc.yaml:/config/go2rtc.yaml:ro

@@ -53,12 +53,6 @@ namespace CyanNook.Core
             new SettingEntry(SettingsKeys.CharacterPrompt, PrefType.String),
             new SettingEntry(SettingsKeys.ResponseFormat, PrefType.String),
             new SettingEntry("avatar_responseFormatLocked", PrefType.Int),
-            new SettingEntry(SettingsKeys.BoredRate, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorHappy, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorRelaxed, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorAngry, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorSad, PrefType.Float),
-            new SettingEntry(SettingsKeys.BoredFactorSurprised, PrefType.Float),
 
             // Camera
             new SettingEntry("camera_height", PrefType.Float),
@@ -71,8 +65,12 @@ namespace CyanNook.Core
             new SettingEntry(SettingsKeys.UseVision, PrefType.Int),
             new SettingEntry(SettingsKeys.MaxHistory, PrefType.Int),
             new SettingEntry(SettingsKeys.CameraPreview, PrefType.Int),
-            new SettingEntry(SettingsKeys.WebCam, PrefType.Int),
-            new SettingEntry(SettingsKeys.ScreenCapture, PrefType.Int),
+            new SettingEntry(SettingsKeys.Display1Source, PrefType.Int),
+            new SettingEntry(SettingsKeys.Display1Url, PrefType.String),
+            new SettingEntry(SettingsKeys.Display1UrlInterval, PrefType.Float),
+            new SettingEntry(SettingsKeys.Display2Source, PrefType.Int),
+            new SettingEntry(SettingsKeys.Display2Url, PrefType.String),
+            new SettingEntry(SettingsKeys.Display2UrlInterval, PrefType.Float),
 
             // 定期実行マスター（IdleChat/SleepChat/Outing 一括ON/OFF）
             new SettingEntry("periodic_enabled", PrefType.Int),

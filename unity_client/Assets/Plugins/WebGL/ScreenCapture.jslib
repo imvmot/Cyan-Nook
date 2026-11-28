@@ -16,7 +16,12 @@ mergeInto(LibraryManager.library, {
         width: 0,
         height: 0,
         isCapturing: false,
-        frameReady: false
+        frameReady: false,
+        // 開始の世代。Stop のたびに進め、共有ダイアログの返事が古い開始のものなら捨てる
+        // （ダイアログ表示中に止められた後でユーザーが画面を選ぶと、誰にも止められない共有が残るため）
+        generation: 0,
+        // 結果・停止通知の送り先（最後に Start した GameObject）
+        objName: ''
     },
 
     // $ScreenCaptureState を他の関数から参照可能にする
@@ -40,6 +45,10 @@ mergeInto(LibraryManager.library, {
         var objName = UTF8ToString(callbackObjectName);
         var methodName = UTF8ToString(callbackMethodName);
         var state = ScreenCaptureState;
+        var gen = state.generation;
+
+        // 停止通知（ended）も最後に開始した GameObject へ送る
+        state.objName = objName;
 
         if (state.isCapturing) {
             console.log('[ScreenCapture] Already capturing');
@@ -62,6 +71,12 @@ mergeInto(LibraryManager.library, {
             },
             audio: false
         }).then(function(stream) {
+            // 待っている間に止められた（または別の開始が始まった）: この共有はすぐ止める
+            if (gen !== state.generation || state.stream) {
+                console.log('[ScreenCapture] Stale share result ignored');
+                stream.getTracks().forEach(function(track) { track.stop(); });
+                return;
+            }
             state.stream = stream;
 
             // 非表示のvideo要素を作成してストリームを接続
@@ -84,8 +99,9 @@ mergeInto(LibraryManager.library, {
             // ストリーム終了検知（ユーザーが共有を停止した場合）
             stream.getVideoTracks()[0].addEventListener('ended', function() {
                 console.log('[ScreenCapture] Stream ended by user');
-                // Unity側に通知
-                SendMessage(objName, 'OnScreenCaptureStopped', '');
+                // Unity側に通知（最後に開始した GameObject へ）
+                if (gen !== state.generation) return;
+                SendMessage(state.objName, 'OnScreenCaptureStopped', '');
             });
 
             // videoのメタデータが読み込まれたらキャプチャループ開始
@@ -128,6 +144,8 @@ mergeInto(LibraryManager.library, {
 
         }).catch(function(err) {
             console.error('[ScreenCapture] Failed: ' + err.message);
+            // 古い開始の失敗（ダイアログを開いたまま止めた後のキャンセル等）は通知しない
+            if (gen !== state.generation) return;
             SendMessage(objName, methodName, err.message);
         });
     },
@@ -137,6 +155,9 @@ mergeInto(LibraryManager.library, {
      */
     ScreenCapture_Stop: function() {
         var state = ScreenCaptureState;
+
+        // 返事待ちの共有ダイアログの結果を無効にする
+        state.generation++;
 
         state.isCapturing = false;
         state.frameReady = false;

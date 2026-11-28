@@ -19,7 +19,7 @@ namespace CyanNook.Character
     [Serializable]
     public class TransitionRuleEntry
     {
-        [Tooltip("グルーピング用カテゴリ (Common/Talk/Emote/Interact/Sleep/Boredom等)")]
+        [Tooltip("グルーピング用カテゴリ (Common/Talk/Emote/Interact/Sleep等)")]
         public string category = "Common";
 
         [Header("From")]

@@ -8,3 +8,11 @@
 # Windows batch files always use CRLF
 *.bat text eol=crlf
 
+
+# サーバー (Linux / Docker) で使う設定ファイルは常に LF で取り出す
+# (CRLF の .env だと値の末尾に CR 文字が付き、トークン等が壊れるため)
+examples/feed-server/*.conf text eol=lf
+examples/feed-server/*.template text eol=lf
+examples/feed-server/*.yml text eol=lf
+examples/feed-server/*.example text eol=lf
+examples/feed-server/.env.example text eol=lf

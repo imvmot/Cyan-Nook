@@ -28,10 +28,6 @@ namespace CyanNook.Chat
         public TalkController talkController;
         public CharacterExpressionController expressionController;
 
-        [Header("Boredom")]
-        [Tooltip("退屈ポイントコントローラー")]
-        public BoredomController boredomController;
-
         [Header("Sleep")]
         [Tooltip("睡眠状態コントローラー")]
         public SleepController sleepController;
@@ -76,7 +72,6 @@ namespace CyanNook.Chat
         [Tooltip("キャラクターカメラの画像をリクエストに含める")]
         public bool useVision = false;
         public CharacterCameraController cameraController;
-        public ScreenCaptureDisplayController screenCaptureController;
         public VisibleObjectsProvider visibleObjectsProvider;
 
         [Header("State")]
@@ -144,8 +139,9 @@ namespace CyanNook.Chat
             (outingController != null && outingController.IsOutside);
 
         /// <summary>
-        /// Vision画像をキャプチャしてリストで��す
-        /// キャラクターカメラ + 共有画面（アクティブ時のみ）
+        /// Vision画像をキャプチャしてリストで返す。
+        /// LLMに渡すのはキャラクターカメラに映ったものだけ（画面共有・WebCam・URL映像の表示面も、
+        /// 部屋の中でキャラクターの視界に入った時にだけ見える）
         /// </summary>
         private List<string> CaptureVisionImages()
         {
@@ -159,15 +155,9 @@ namespace CyanNook.Chat
                 if (img != null) images.Add(img);
             }
 
-            if (screenCaptureController != null && screenCaptureController.IsPlaying)
-            {
-                string img = screenCaptureController.CaptureImageAsBase64();
-                if (img != null) images.Add(img);
-            }
-
             if (images.Count == 0) return null;
 
-            Debug.Log($"[ChatManager] Vision images captured: {images.Count} (camera={cameraController != null}, screenCapture={screenCaptureController != null && screenCaptureController.IsPlaying})");
+            Debug.Log($"[ChatManager] Vision images captured: {images.Count}");
             return images;
         }
 
@@ -798,7 +788,6 @@ namespace CyanNook.Chat
             public string furnitureList;
             public string roomTargetList;
             public string spatialContext;
-            public string bored;
             public string visibleObjects;
         }
 
@@ -815,7 +804,6 @@ namespace CyanNook.Chat
                 furnitureList = furnitureManager?.GenerateFurnitureListForPrompt() ?? "  - なし",
                 roomTargetList = roomTargetManager?.GenerateTargetListForPrompt() ?? "  - なし",
                 spatialContext = spatialContextProvider?.GenerateSpatialContextJson() ?? "{}",
-                bored = (boredomController?.BoredInt ?? 0).ToString(),
                 // 視界内オブジェクト（Vision有効 かつ 抑制されていない場合のみ）
                 visibleObjects = (useVision && !IsVisionSuppressed && visibleObjectsProvider != null)
                     ? visibleObjectsProvider.GenerateVisibleObjectsText() : ""
@@ -858,7 +846,6 @@ namespace CyanNook.Chat
             text = text.Replace("{available_furniture}", contextValues.furnitureList);
             text = text.Replace("{available_room_targets}", contextValues.roomTargetList);
             text = text.Replace("{spatial_context}", contextValues.spatialContext);
-            text = text.Replace("{bored}", contextValues.bored);
             text = text.Replace("{visible_objects}", contextValues.visibleObjects);
 
             return text;
@@ -878,7 +865,6 @@ namespace CyanNook.Chat
                 ["available_furniture"] = furnitureManager?.GenerateFurnitureListForPrompt() ?? "なし",
                 ["available_room_targets"] = roomTargetManager?.GenerateTargetListForPrompt() ?? "なし",
                 ["spatial_context"] = spatialContextProvider?.GenerateSpatialContextJson() ?? "{}",
-                ["bored"] = (boredomController?.BoredInt ?? 0).ToString(),
                 ["visible_objects"] = (useVision && !IsVisionSuppressed && visibleObjectsProvider != null)
                     ? visibleObjectsProvider.GenerateVisibleObjectsText() : ""
             };
@@ -1208,12 +1194,6 @@ namespace CyanNook.Chat
             if (!_incrementalFieldsApplied && expressionController != null && response.emotion != null)
             {
                 expressionController.SetEmotion(response.emotion);
-            }
-
-            // 感情ベースの退屈度変動
-            if (boredomController != null && response.emotion != null)
-            {
-                boredomController.ApplyEmotionDelta(response.emotion);
             }
 
             _incrementalFieldsApplied = false;

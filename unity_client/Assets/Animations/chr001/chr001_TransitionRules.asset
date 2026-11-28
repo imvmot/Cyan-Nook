@@ -130,7 +130,7 @@ MonoBehaviour:
     toAnimationId: interact_sleep01
     orchestrator: SleepController.StartSleep
     trigger: LLM action=interact_sleep
-    notes: "entry \u2192 sleep_loop\u3002Boredom / \u5922\u30BF\u30A4\u30DE\u30FC\u304C\u52D5\u304D\u59CB\u3081\u308B"
+    notes: "entry \u2192 sleep_loop\u3002\u5922\u30BF\u30A4\u30DE\u30FC\u304C\u52D5\u304D\u59CB\u3081\u308B"
   - category: Sleep
     fromState: 5
     fromAnimationId: interact_sleep01
@@ -147,11 +147,3 @@ MonoBehaviour:
     orchestrator: SleepController.ExitSleep
     trigger: "\u8D77\u5E8A\uFF08\u30BF\u30A4\u30DE\u30FC\u6E80\u4E86 / \u30E6\u30FC\u30B6\u30FC\u64CD\u4F5C\uFF09"
     notes: "sleep_exit \u2192 Idle"
-  - category: Boredom
-    fromState: 0
-    fromAnimationId: common_idle01_lp
-    toState: 0
-    toAnimationId: common_idle02_lp
-    orchestrator: BoredomController
-    trigger: "\u9000\u5C48\u30BF\u30A4\u30DE\u30FC\u6E80\u4E86\uFF08idle \u5DE1\u56DE\uFF09"
-    notes: "idle01/02/03 \u3092\u30E9\u30F3\u30C0\u30E0 or \u9806\u6B21\u3067\u5207\u308A\u66FF\u3048\u308B"

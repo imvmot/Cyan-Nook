@@ -73,18 +73,18 @@ Cyan-Nook（Unity 製 3D キャラクター表示アプリ）は、フィード�
 | `emotion.*` | 0.0〜1.0 の数値 5 種 (happy / relaxed / angry / sad / surprised)。表情と仕草に反映される |
 | `reaction` | 短い相槌 (省略可、`""` でよい)。message と合わせて読み上げられる |
 | `action` | `move` / `interact_sit` / `interact_sleep` / `interact_exit` / `ignore` のいずれか。**`thinking` は予約済みの特別値**（下記注意参照）で、通常の行動としては使わない |
-| `target.type` | `talk` (ユーザーの方へ来る) / `dynamic` (clock 等で座標指定) / `mirror` / `screencapture` (部屋の名所) / `interact_sit` (椅子) / `interact_sleep` (ベッド) |
+| `target.type` | `talk` (ユーザーの方へ来る。ディスプレイ1の正面) / `dynamic` (clock 等で座標指定) / `mirror` / `display2` (ディスプレイ2の前。部屋の名所) / `interact_sit` (椅子) / `interact_sleep` (ベッド) |
 | `target.clock` | 1〜12 (dynamic 時のみ。キャラ基準の方角、12=正面) |
 | `target.distance` | `near` / `mid` / `far` (dynamic 時のみ) |
 | `target.height` | `high` / `mid` / `low` (dynamic 時のみ。視線の高さ) |
 | `emote` | `Neutral` / `happy01` / `relaxed01` / `angry01` / `sad01` / `surprised01` |
-| `sleep_duration` | 睡眠時間 (分)。`action` が `interact_sleep` の時のみ意味を持つ。それ以外は 0 |
+| `sleep_duration` | 睡眠時間 (分)。`action` が `interact_sleep` の時のみ意味を持つ。それ以外は 0。`interact_sleep` で 0 の場合は Cyan-Nook 側の睡眠時間初期値を使う (初期値を 0 にしていれば、次の投稿まで起床タイマー無しで眠り続ける) |
 | `message` | 発話本文。**TTS で読み上げられるので日本語 1〜2 文の短い独り言・語りかけにする**。チャット返信の全文コピーは長すぎるので要約する |
 
 ## 行動の使い分け
 
 - 何もさせたくない・待機: `action: "ignore"`（message だけ喋らせることも可能）
-- 部屋の中を移動: `action: "move"` + `target.type: "dynamic"` か `"mirror"` / `"screencapture"`
+- 部屋の中を移動: `action: "move"` + `target.type: "dynamic"` か `"mirror"` / `"display2"`
 - 椅子に座る: `action: "interact_sit"` + `target.type: "interact_sit"`
 - 寝る: `action: "interact_sleep"` + `target.type: "interact_sleep"` + `sleep_duration` (分)。睡眠中に `interact_sleep` 以外を投稿するとキャラクターは起床してその行動を実行する（夢を見せる等の演出は投稿側の責務）
 - **`interact_exit` は部屋から退出する（外出）**。外出中は帰宅まで行動を受け付けなくなるため、明確な意図がある時だけ使う

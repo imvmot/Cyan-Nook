@@ -113,8 +113,8 @@ Cyan-Nook/
 |-------|-------------|
 | `UIController` | チャット入出力・ストリーミング表示・入力モード切替・マイクボタン |
 | `SettingsMenuController` | 上部アイコンメニューバー、パネル開閉アニメーション |
-| `AvatarSettingsPanel` | アバター設定（VRM選択、カメラ、プロンプト、退屈レート、Save/Reload） |
-| `LLMSettingsPanel` | LLM設定（API設定、Vision、IdleChat、Sleep、WebCam） |
+| `AvatarSettingsPanel` | アバター設定（VRM選択、カメラ、プロンプト、睡眠時間、Save/Reload） |
+| `LLMSettingsPanel` | LLM設定（API設定、Vision、IdleChat、Sleep、ディスプレイ1/2） |
 | `VoiceSettingsPanel` | 音声設定（VOICEVOX / Gemini TTS / Web Speech API + Web Speech API音声入力） |
 | `DebugSettingsPanel` | デバッグ設定（デバッグキー、JSONモード、Raw Text表示、設定Import/Export） |
 
@@ -228,8 +228,7 @@ Category: common / talk / emote / interact
 - [x] インタラクション（sit, sleep, exit/entry）
 - [x] Talk モード（移動→対面→会話）
 - [x] 睡眠システム（夢タイマー・自動起床）
-- [x] 退屈システム（BoredomController）
-- [x] Vision（キャラクター視点カメラ + WebCam + ScreenCapture）
+- [x] Vision（キャラクター視点カメラ。部屋のディスプレイ1/2 に WebCam / 画面共有 / URL の映像）
 - [x] 音声合成（VOICEVOX / Gemini TTS / Web Speech API、エンジン切替対応）
 - [x] 音声入力（Web Speech API + VAD）
 - [x] 本番UI（設定パネル群、マイクボタン）
