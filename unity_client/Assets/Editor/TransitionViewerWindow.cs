@@ -399,18 +399,13 @@ namespace CyanNook.Editor
             // ─── Sleep ───────────────────────────────
             list.Add(New("Sleep", AnimationStateType.Idle, "", AnimationStateType.Interact, "interact_sleep01",
                 "SleepController.StartSleep", "LLM action=interact_sleep",
-                "entry → sleep_loop。Boredom / 夢タイマーが動き始める"));
+                "entry → sleep_loop。夢タイマーが動き始める"));
             list.Add(New("Sleep", AnimationStateType.Interact, "interact_sleep01", AnimationStateType.Emote, "emote_relaxed01",
                 "SleepController dream", "夢タイマー発火",
                 "加算で表情・身じろぎを再生"));
             list.Add(New("Sleep", AnimationStateType.Interact, "interact_sleep01", AnimationStateType.Idle, "",
                 "SleepController.ExitSleep", "起床（タイマー満了 / ユーザー操作）",
                 "sleep_exit → Idle"));
-
-            // ─── Boredom ─────────────────────────────
-            list.Add(New("Boredom", AnimationStateType.Idle, "common_idle01_lp", AnimationStateType.Idle, "common_idle02_lp",
-                "BoredomController", "退屈タイマー満了（idle 巡回）",
-                "idle01/02/03 をランダム or 順次で切り替える"));
 
             return list;
         }

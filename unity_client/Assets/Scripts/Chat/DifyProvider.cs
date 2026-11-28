@@ -13,7 +13,7 @@ namespace CyanNook.Chat
     /// endpoint: Dify APIのベースURL（例: http://localhost/v1）
     /// 会話履歴はDify側で管理（conversation_idで紐付け）
     /// システムプロンプトはDifyアプリ側で設定（query には含めない）
-    /// 動的変数（bored, current_pose等）はinputsフィールドで送信
+    /// 動的変数（current_pose等）はinputsフィールドで送信
     /// </summary>
     public class DifyProvider : ILLMProvider
     {

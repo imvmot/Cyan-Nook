@@ -13,11 +13,20 @@ namespace CyanNook.Core
         /// <summary>Vision: キャラクターカメラのプレビュー常時レンダリング（LLMSettingsPanel / CharacterCameraController）</summary>
         public const string CameraPreview = "llm_cameraPreview";
 
-        /// <summary>Vision: WebCam入力（LLMSettingsPanel / WebCamDisplayController）</summary>
+        /// <summary>旧: WebCam の ON/OFF（v0.7 でディスプレイ設定に統合。DisplaySurfaceController が引き継ぎにだけ読む）</summary>
         public const string WebCam = "llm_webCam";
 
-        /// <summary>Vision: 画面キャプチャ（LLMSettingsPanel / ScreenCaptureDisplayController）</summary>
+        /// <summary>旧: 画面共有の ON/OFF（v0.7 でディスプレイ設定に統合。DisplaySurfaceController が引き継ぎにだけ読む）</summary>
         public const string ScreenCapture = "llm_screenCapture";
+
+        /// <summary>ディスプレイ1/2 に映すもの（DisplaySourceMode: 0=OFF, 1=WebCam, 2=画面共有, 3=URL静止画, 4=URL MJPEG）・
+        /// URL・静止画の取り直し間隔（秒）。DisplaySurfaceController が保存・復元</summary>
+        public const string Display1Source = "llm_display1Source";
+        public const string Display1Url = "llm_display1Url";
+        public const string Display1UrlInterval = "llm_display1UrlInterval";
+        public const string Display2Source = "llm_display2Source";
+        public const string Display2Url = "llm_display2Url";
+        public const string Display2UrlInterval = "llm_display2UrlInterval";
 
         /// <summary>IdleChat: 自律メッセージのプロンプト（LLMSettingsPanel / IdleChatController）</summary>
         public const string IdleChatMessage = "idleChat_message";
@@ -39,15 +48,5 @@ namespace CyanNook.Core
 
         /// <summary>アバター: レスポンスフォーマットプロンプト（AvatarSettingsPanelが保存 / ChatManagerが復元）</summary>
         public const string ResponseFormat = "avatar_responseFormat";
-
-        /// <summary>退屈度: 自然増加レート（AvatarSettingsPanelが保存 / BoredomControllerが復元）</summary>
-        public const string BoredRate = "avatar_boredRate";
-
-        /// <summary>退屈度: 感情係数（AvatarSettingsPanelが保存 / BoredomControllerが復元）</summary>
-        public const string BoredFactorHappy = "avatar_boredFactorHappy";
-        public const string BoredFactorRelaxed = "avatar_boredFactorRelaxed";
-        public const string BoredFactorAngry = "avatar_boredFactorAngry";
-        public const string BoredFactorSad = "avatar_boredFactorSad";
-        public const string BoredFactorSurprised = "avatar_boredFactorSurprised";
     }
 }

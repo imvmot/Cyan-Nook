@@ -35,7 +35,6 @@ VRM1.0キャラクターが箱庭空間で自律行動し、ユーザーとの�
 │ │ ExternalActionFeedController - 外部アクションフィード購読/公開│ │
 │ │ CronScheduler            - 定期LLMリクエスト            │ │
 │ │ IdleChatController       - 放置時の自律リクエスト       │ │
-│ │ BoredomController        - 退屈度管理                   │ │
 │ │ SpatialContextProvider   - 空間コンテキスト生成         │ │
 │ │ WebLLMBridge             - WebLLM jslib C#ブリッジ     │ │
 │ │ LLMConfigManager         - API設定保存（PlayerPrefs）   │ │
@@ -125,7 +124,7 @@ VRM1.0キャラクターが箱庭空間で自律行動し、ユーザーとの�
 | target.height | No | 高さプリセット（high/mid/low。dynamic時のみ） |
 | action | No | 行動指示（"ignore"=何もしない。"interact_entry"=外出中の帰宅指示、外出中のみ有効） |
 | emote | No | 感情モーション（"Neutral"=再生しない） |
-| sleep_duration | No | 睡眠時間（分）。action が `interact_sleep` の時のみ有効。未指定時はデフォルト値を使用 |
+| sleep_duration | No | 睡眠時間（分）。action が `interact_sleep` の時のみ有効。未指定時はデフォルト値を使用（デフォルト値が 0 なら起床タイマー無しで眠り続ける） |
 | message | No | メイン本文（ストリーミング表示される。JSONの最後に配置推奨） |
 
 **推奨フィールド順序**: emotion → reaction → action → target → emote → message。
@@ -2026,7 +2025,7 @@ public interface ILLMProvider
 }
 ```
 
-画像パラメータは `List<string>` で複数画像に対応。null/空 = 画像なし、1要素 = キャラクターカメラのみ、2要素 = キャラクターカメラ＋共有画面。各プロバイダーはリスト内の全画像をループしてAPI固有フォーマットに変換する。
+画像パラメータは `List<string>` で複数画像に対応。null/空 = 画像なし、現状は1要素（キャラクターカメラ）のみ。各プロバイダーはリスト内の全画像をループしてAPI固有フォーマットに変換する。
 
 `onField` コールバックは `IncrementalJsonFieldParser` からの逐次フィールドイベントを転送する。
 `LLMClient` は `OnStreamFieldReceived` イベントとして外部に公開する。
@@ -2318,7 +2317,6 @@ Difyアプリ側の Chatflow Start ノードで入力変数を定義し、LLMノ
 | `current_datetime` | テキスト入力 | 48 | 現在日時 | `yyyy-MM-dd HH:mm (ddd)` 形式、約25文字 |
 | `current_pose` | テキスト入力 | 48 | 現在のaction | "idle", "move" 等 |
 | `current_emotion` | テキスト入力 | 128 | 現在の感情 | "neutral", "happy" 等 |
-| `bored` | テキスト入力 | 8 | 退屈ポイント | 0-100 の整数文字列 |
 | `spatial_context` | 段落 | 4000 | 空間認識JSON | SpatialContextProvider出力。家具・ターゲット数に比例して増加 |
 | `available_furniture` | 段落 | 2000 | 利用可能家具リスト | FurnitureManager出力。1家具あたり約60文字 |
 | `available_room_targets` | 段落 | 1000 | ルームターゲットリスト | RoomTargetManager出力。1ターゲットあたり約20文字 |
@@ -2347,7 +2345,7 @@ Dify アプリ側のプロンプトに直接記述する想定（キャラクタ
 ##### Dify ユーザー向けセットアップ
 
 1. Dify Chatflow アプリの **Start ノード** で入力変数（上記一覧）を定義
-2. **LLM ノード** のシステムプロンプトで変数を参照（例: `{{#start.bored#}}`）
+2. **LLM ノード** のシステムプロンプトで変数を参照（例: `{{#start.current_pose#}}`）
 3. 会話履歴は Dify が `conversation_id` で自動管理するため、特別な設定は不要
 
 ### MainCamera Dynamic Control（DynamicCameraController）
@@ -2466,8 +2464,10 @@ transform.rotation = Quaternion.Slerp(transform.rotation,
 キャラクターの Head ボーンに追従するカメラを設置し、キャラクターの「視点」映像を LLM API リクエストに画像として含める。
 マルチモーダル対応 LLM がキャラクターの視点を理解して応答を生成できるようになる。
 
-画面共有（Screen Capture）がアクティブな場合は、キャラクターカメラ画像に加えて共有画面の画像も同時に送信する（最大2枚）。
-これにより、キャラクターがユーザーの方を向いている状態でも共有画面の内容をLLMが認識できる。
+**LLM に渡すのはキャラクターカメラに映ったものだけ**。画面共有・WebCam・URL 映像の表示面も、
+部屋の中でキャラクターの視界に入った時にだけ見える（v0.7 で画面共有画像の別送りを廃止。
+キャラクターが Talk 方向＝WebCam 面を向きがちで共有画面を見ない問題への対処だったが、
+OBS の仮想カメラ等で WebCam 面に画面を出す回避策があるため、身体の視界と一致する方式に統一した）。
 
 #### CharacterCameraController
 
@@ -2525,7 +2525,7 @@ Sleep中・Outing中は `ChatManager.IsVisionSuppressed` プロパティによ�
 | Sleep | `sleepController.IsSleeping` | 睡眠中に部屋の中が見えるのは演出として不自然 |
 | Outing | `outingController.IsOutside` | 外出中はUnity背景が見えているだけで無意味 |
 
-適用箇所: `CaptureVisionImages()` ヘルパーメソッド（`SendChatMessage()` / `SendAutoRequest()` から呼び出し）。共有画面の画像も同時に抑制される。
+適用箇所: `CaptureVisionImages()` ヘルパーメソッド（`SendChatMessage()` / `SendAutoRequest()` から呼び出し）。
 
 #### Visible Objects（視界内オブジェクト説明）
 
@@ -2660,187 +2660,110 @@ GetPromptText() でテキスト収集
 ChatManager.SendMessage() / SendAutoRequest()
   ↓ useVision=true && !IsVisionSuppressed
 CaptureVisionImages()
-  ├─ CharacterCameraController.CaptureImageAsBase64()  → images[0]
-  └─ ScreenCaptureDisplayController.CaptureImageAsBase64()  → images[1]（IsPlaying時のみ）
+  └─ CharacterCameraController.CaptureImageAsBase64()  → images[0]
   ↓ List<string> imagesBase64
 LLMClient.SendRequest/SendStreamingRequest(imagesBase64)
   ↓
 ILLMProvider 実装がAPI固有フォーマットに変換
 ```
 
-### WebCam Display（ユーザー映像表示）
+### ディスプレイ1 / 2（部屋の中の表示面）
 
-ユーザーPCのWebカメラ映像を3Dシーン内のQuadに表示し、キャラクターカメラ経由でLLMがユーザーの姿を認識できるようにする。
+部屋の中の2枚の Quad（`Display1` / `Display2`）に、WebCam・画面共有・URL の映像のどれかを映す（v0.7 で
+旧「WebCam 表示」「画面共有表示」を統合）。映した映像は LLM へ別送りせず、キャラクターカメラの視界に
+入った時だけ見える（Vision System 参照）。
 
-#### WebCamDisplayController
+#### DisplaySurfaceController
 
-namespace: `CyanNook.Core`
+namespace: `CyanNook.Core`。各 Quad（MeshRenderer）にアタッチ。`displayIndex`（1 / 2）で保存キーと UI を対応させる。
 
-Quadオブジェクト（MeshRenderer）にアタッチして使用する。
+| 映すもの（`DisplaySourceMode`） | 値 | 方式 |
+|---|---|---|
+| `Off` | 0 | 何も映さない（Renderer 無効＝視界の一覧にも出ない） |
+| `WebCam` | 1 | `WebCamTexture`（`webCamDeviceName` 空欄=既定のカメラ、`mirrorWebCam` で水平反転） |
+| `ScreenCapture` | 2 | PC: ブラウザの `getDisplayMedia`（`ScreenCapture.jslib`、canvas → `LoadRawTextureData`、上下反転、`captureMaxWidth`×`captureMaxHeight`）。モバイル: 背面カメラ（`MobileCamera.jslib` の enumerateDevices で検索 → `WebCamTexture`、5 秒でタイムアウトして既定のカメラ） |
+| `UrlSnapshot` | 3 | `UrlImageSource`（静止画を定期取得。下記） |
+| `UrlMjpeg` | 4 | `UrlImageSource`（MJPEG。下記） |
 
-| フィールド | 型 | デフォルト | 説明 |
-|-----------|-----|---------|------|
-| `deviceName` | `string` | `""` | 使用するWebカメラデバイス名（空欄=デフォルト） |
-| `requestedWidth` | `int` | `640` | 要求解像度（幅） |
-| `requestedHeight` | `int` | `480` | 要求解像度（高さ） |
-| `requestedFPS` | `int` | `30` | 要求フレームレート |
-| `mirrorHorizontal` | `bool` | `true` | 映像を水平反転（フロントカメラ用） |
-| `autoPlay` | `bool` | `true` | 起動時に自動再生 |
+- **WebCam と画面共有は2つのディスプレイで同時には選べない**（機器・共有ストリームが1つしか無いため。
+  `TrySetSource` が拒否して false を返し、設定パネルはドロップダウンを元に戻して警告を4秒表示する）。
+  起動時に保存値で重なっていた場合（Import 等）は番号の大きいディスプレイを OFF にする
+- `TrySetSource(mode, url, interval)` で設定・保存・反映。値が変わらなければ何もしない（入力欄は
+  フォーカスが外れただけで onEndEdit が来るため）。URL・間隔の変更は URL を映している時だけ表示し直す
+- 画面共有（PC）はブラウザの共有ダイアログが要るため、起動時の自動開始は失敗することがある。開始失敗・
+  ダイアログのキャンセル・ブラウザ側での共有停止のいずれでも `Off` に戻して保存し、`OnSourceModeChanged`
+  で設定パネルの表示を合わせる（モバイルの背面カメラと WebCam・URL は起動時にそのまま再開する）
+- jslib のコールバック（`OnScreenCaptureStartResult` / `OnScreenCaptureStopped`）は SendMessage で GameObject 名に
+  届くため、Quad の名前は一意にする（`Display1` / `Display2`）
+- `ScreenCapture.jslib` は開始の世代（`generation`、`ScreenCapture_Stop` で進む）を持ち、共有ダイアログの返事が古い開始の
+  ものなら共有をすぐ止めて通知もしない（ダイアログ表示中に OFF 等へ切り替えた後でユーザーが画面を選ぶと、誰にも
+  止められない共有が残るため）。ブラウザ側の停止通知（ended）は最後に開始した GameObject（`objName`）へ送る
+- 起動時の重なりは「自分より番号の小さいディスプレイが使用中」の時だけ自分を OFF にする（2つの `Start` の順番は決まっていないため）。
+  OFF にした時は `OnSourceModeChanged` で設定パネルに知らせる。設定パネルは `OnDisable` で警告表示とプレビュー再試行の状態を片付ける
+- **LLM への説明**: `SceneObjectDescriptor` の名前を「ディスプレイN」、説明を映すものに合わせて書き換える
+  （Webカメラの映像 / 共有したPCの画面 / スマホの背面カメラの映像 / ネットワークカメラの映像）
+- 設定の復元と `UrlImageSource` の追加は `Awake`（設定パネルの `Start` が先に走っても保存値が見えるように）
+- **UNITYROOM_BUILD では封鎖**（`Start` で `Off` に固定し、`TrySetSource` も OFF 以外を拒否。設定欄
+  `LLMDisplaySourcePanel` は `hideOnUnityroomBuild` で非表示）
 
-| メソッド | 説明 |
-|---------|------|
-| `StartWebCam()` | Webカメラを起動してQuadに表示開始 |
-| `StopWebCam()` | Webカメラを停止、Rendererを無効化 |
-| `IsPlaying` (property) | 再生中かどうか |
+**PlayerPrefs キー（SettingsExporter対象）**: `llm_display1Source` / `llm_display1Url` / `llm_display1UrlInterval` /
+`llm_display2Source` / `llm_display2Url` / `llm_display2UrlInterval`。
+旧キー `llm_webCam` / `llm_screenCapture`（ON/OFF トグル）は、新キーが無い時の引き継ぎにだけ読む
+（ディスプレイ1 = 旧 WebCam の面、ディスプレイ2 = 旧 画面共有の面）。エクスポート対象からは外した
 
-**Unity Lifecycle:**
-- **Start()**: `LoadSettings()` で PlayerPrefs から `llm_webCam` を読み込み `autoPlay` を復元。`autoPlay=true` の場合は自動的に `StartWebCam()` を呼び出し
+**UI**: LLM 設定パネルの `LLMDisplaySourcePanel`（API 設定の直下）。ディスプレイ1 / 2 それぞれに、映すもの
+（OFF / WebCam / Screen Capture（モバイルは Rear Camera）/ URL (Snapshot) / URL (MJPEG)）・URL・更新間隔(秒)。
+変更は即時に反映・保存。旧 WebCam / 画面共有の ON/OFF トグルは削除した。
+画面共有のプレビュー（`screenCapturePreviewImage`）は、カメラプレビュー ON の時に画面共有を映しているディスプレイを表示する
 
-**PlayerPrefs キー:**
-- `llm_webCam` (int): WebCam表示ON/OFF（1=ON, 0=OFF）
+#### URL の映像（UrlImageSource）
+
+Home Assistant のカメラ（`/api/camera_proxy/...`）、自宅のネットワークカメラ、公開カメラの静止画などを
+部屋の中に「窓」や「モニター」として映す。`DisplaySurfaceController` が `Begin(url, mjpeg, interval, renderer)` で使う。
+
+- 静止画: `UnityWebRequest` で取得 → `Texture2D.LoadImage`。`urlSnapshotInterval` 秒ごとに取り直す（下限 0.5 秒）。エディタ / WebGL 共通
+- MJPEG: WebGL は `UrlImage.jslib` がブラウザの `img` 要素（DOM に付ける）で受け、canvas → `getImageData` →
+  `LoadRawTextureData`（上下反転、既定 640×480 に縮小、0.1 秒ごとに最新の1枚）。取得エラー時は 3 秒後に繋ぎ直す
+  （CORS で読めない場合は繋ぎ直さない。エラーにならず止まったストリームは映すものを切り替え直すと繋ぎ直す）。
+  エディタは `DownloadHandlerScript` で受信データから JPEG（FFD8〜FFD9）を切り出して `LoadImage`、切断時は 3 秒後に再接続
+- 最初の画像が届いた時点で Renderer を表示する（届く前の白や前回の映像を出さない）
+- 静止画の取得には **Cache-Control 等のリクエストヘッダを付けない**（WebGL ではブラウザが CORS の事前確認 OPTIONS を
+  送るようになり、GET だけを許可した中継に拒否される）。キャッシュ避けは `_cb` クエリと中継側の `Cache-Control: no-store`。
+  止める時は通信中のリクエストを `Abort`＋`Dispose`（`StopCoroutine` は using の後始末を走らせないため）
+- テクスチャは静止画（`LoadImage` で RGB24 等に変わる）と MJPEG（RGBA32）で使い回すため、MJPEG 側はサイズと形式の両方を見て作り直す
+- 静止画は `LoadImage` が元の解像度のままテクスチャを作るため、大きい画像はメモリを使う。Home Assistant は `?width=640` で縮小できる
+- 失敗のログは「失敗→回復」の切り替わりだけ出す
+- **CORS と認証**: ブラウザは別サイトの画像を CORS の許可が無いと読めない（MJPEG は canvas が汚染されて `getImageData` が失敗）。
+  Home Assistant はトークンも必要。そのため**自前の nginx で中継し、CORS ヘッダとトークンを中継側で付ける**運用を前提にする
+  （`examples/feed-server/nginx-cam.conf.template` + `docker-compose.cam.yml` + `.env`。トークンはサーバーの `.env` にだけ置き、
+  Cyan-Nook には認証の要らない中継 URL だけを入れる＝設定のエクスポートに秘密が残らない）。
+  中継は**スロット式**（`/cam/1`〜`/cam/4`、`.env` の `CAMn_URL` と `CAMn_AUTH`＝Authorization ヘッダの値）で、Home Assistant（Bearer）・
+  Basic 認証のカメラ・公開カメラ・go2rtc を同じ書き方で扱う。中継先 URL は nginx の変数として扱い、使う時に名前解決する
+  （中継先のホスト名が引けなくても nginx は起動し、フィードは止まらない）。RTSP しか出さないカメラや Digest 認証のカメラは
+  go2rtc（`docker-compose.go2rtc.yml` + `go2rtc.yaml`、ポートは外に公開しない）で静止画 / MJPEG に変換してスロットに入れる
+- **中継の許可オリジン**: CORS を `*` にすると、LAN / Tailscale 内のブラウザで開いた悪意のあるサイトが、そのブラウザ経由で
+  中継の画像を読み取って外へ送れる。そのため中継は Origin ヘッダを判定し、許可したページにだけそのページの Origin を
+  `Access-Control-Allow-Origin` として返す（`Vary: Origin`）。許可は `http(s)://localhost` / `127.0.0.1` / `[::1]`（ポート問わず）と
+  `.env` の `CAM_ALLOWED_ORIGIN1`〜`4`（完全一致）。Origin なし（curl・Unity エディタ）は許可、それ以外は 403。
+  Cyan-Nook 側は変更不要（WebGL の UnityWebRequest も `<img crossOrigin>` もブラウザが Origin を自動で付ける）。
+  LAN の他の機器からの直接アクセスは防げないため、ポートのバインド先を絞る運用と併用する
+- 任意の Web ページ（YouTube 等）は映せない（ブラウザの仕組み上、他サイトのページや埋め込み動画の中身は読めない。
+  必要なら中継側で定期スクリーンショットを撮って静止画として配る）
 
 #### 映像の流れ
 
 ```
-ユーザーPC の Webカメラ
-    ↓ WebCamTexture
-Quad (3Dシーン内) に Unlit マテリアルで表示
-    ↓ シーンの一部として存在
-CharacterCameraController が Head ボーンからシーンをレンダリング
+WebCam / 画面共有 / URL の画像
+    ↓ テクスチャ
+Display1 / Display2 の Quad に Unlit マテリアルで表示（部屋の一部）
+    ↓
+CharacterCameraController が Head ボーンからシーンをレンダリング（視界に入った時だけ写る）
     ↓ RenderTexture → base64 JPEG
-ChatManager → LLMClient → Provider
-    ↓
-LLM がキャラクター視点画像（Webカメラ映像含む）を認識
+ChatManager → LLMClient → Provider（Vision）/ 外部アクションフィードの camera.jpg
 ```
 
-#### シーンセットアップ（デザイナー作業）
-
-1. Quad を作成し、メインカメラ付近（キャラクターの正面方向）に配置
-2. WebCamDisplayController を Quad に追加
-3. UIController の `webCamDisplayController` に Quad をドラッグ＆ドロップ
-4. DebugUI の WebCam トグルで ON/OFF 可能
-
-#### 水平反転（ミラー）
-
-フロントカメラは左右反転した映像を返すため、`material.mainTextureScale.x = -1` でUVを反転し自然な見た目にする。`mirrorHorizontal` で切替可能。
-
-### Screen Capture Display（デスクトップ画面表示）
-
-ユーザーのデスクトップ画面（またはウィンドウ）を3Dシーン内のQuadに表示する。
-さらに、共有画面がアクティブ時はキャラクターカメラ画像とは別に共有画面の画像もLLMに直接送信される（Vision System参照）。
-
-PC: ブラウザの Screen Capture API（`getDisplayMedia()`）を使用。
-モバイル: Screen Capture APIが非対応のため、背面カメラ（`WebCamTexture`）に自動フォールバック。
-`Application.isMobilePlatform`で判定し、同一コンポーネント内でモードを切り替える。
-
-#### ScreenCaptureDisplayController
-
-namespace: `CyanNook.Core`
-
-Quadオブジェクト（MeshRenderer）にアタッチして使用する。
-
-| フィールド | 型 | デフォルト | 説明 |
-|-----------|-----|---------|------|
-| `maxWidth` | `int` | `640` | キャプチャ解像度の最大幅 |
-| `maxHeight` | `int` | `480` | キャプチャ解像度の最大高さ |
-| `autoPlay` | `bool` | `false` | 起動時に自動再生（前回の設定を復元） |
-
-| メソッド | 説明 |
-|---------|------|
-| `StartCapture()` | PC: ブラウザの画面共有ダイアログを表示。モバイル: 背面カメラを起動 |
-| `StopCapture()` | キャプチャ/カメラを停止、Rendererを無効化 |
-| `IsPlaying` (property) | キャプチャ/カメラが動作中かどうか |
-| `IsMobileMode` (property) | モバイルデバイスかどうか（背面カメラモード） |
-| `CaptureImageAsBase64(int jpegQuality = 75)` | 現在のフレームをJPEGエンコードしてbase64文字列を返す |
-| `GetTexture()` | キャプチャ用Texture2Dを返す（UIプレビュー用） |
-
-**Unity Lifecycle:**
-- **Start()**: `LoadSettings()` で PlayerPrefs から `llm_screenCapture` を読み込み `autoPlay` を復元。`autoPlay=true` の場合は自動的に `StartCapture()` を呼び出し
-- **Update()**: キャプチャ開始待機中はjslib側の状態をポーリングして検知（SendMessageフォールバック）。キャプチャ中はjslibからフレームデータを取得し `Texture2D` に書き込み
-
-**PlayerPrefs キー:**
-- `llm_screenCapture` (int): Screen Capture表示ON/OFF（1=ON, 0=OFF）
-
-#### jslib プラグイン（ScreenCapture.jslib）
-
-| 関数 | 説明 |
-|------|------|
-| `ScreenCapture_Start(maxW, maxH, objName, methodName)` | `getDisplayMedia()` で画面共有開始。結果をSendMessageで通知（※非同期コールバックのため届かない場合あり、C#側でポーリングフォールバックあり） |
-| `ScreenCapture_Stop()` | ストリーム停止、リソース解放 |
-| `ScreenCapture_IsCapturing()` | キャプチャ中なら1 |
-| `ScreenCapture_IsFrameReady()` | 新フレームが利用可能なら1 |
-| `ScreenCapture_GetWidth/Height()` | 実際のキャプチャ解像度 |
-| `ScreenCapture_UpdateBuffer()` | フレームデータをjslib内部バッファ（`_malloc`確保）に書き込み。1=成功, 0=フレームなし |
-| `ScreenCapture_GetBufferPtr()` | 内部バッファのポインタを返す（Unity側で`LoadRawTextureData(IntPtr)`に使用） |
-| `ScreenCapture_GetBufferSize()` | 内部バッファのサイズ（バイト）を返す |
-
-#### jslib プラグイン（MobileCamera.jslib）
-
-モバイル背面カメラ検索用。`enumerateDevices()`でカメラ一覧を取得し、ラベルから背面カメラを特定する。
-
-| 関数 | 説明 |
-|------|------|
-| `MobileCamera_FindRearCamera()` | 背面カメラの非同期検索を開始。権限未付与時は`getUserMedia(facingMode: ideal: environment)`で権限取得後に再列挙 |
-| `MobileCamera_IsReady()` | 検索結果が準備できたか（0=pending, 1=ready） |
-| `MobileCamera_GetLabel()` | 検索結果のデバイスラベルを返す（UTF8文字列、`_malloc`確保。空文字=見つからず） |
-
-**背面カメラ検索ロジック:**
-1. `enumerateDevices()`でvideoinputデバイスを列挙
-2. ラベルが空（権限未付与）→ `getUserMedia(facingMode: ideal: environment)`で権限取得 → 再列挙
-3. ラベルに "back"/"rear"/"背面"/"environment" を含むデバイスを優先
-4. 見つからなければ "front"/"前面"/"user"/"selfie" を含まないデバイスを選択
-
-**処理フロー（PC、ScreenCapture.jslib）:**
-```
-getDisplayMedia() → <video> 要素 → requestAnimationFrame ループ
-    ↓ canvas.drawImage()
-<canvas> でフレーム描画 → getImageData()
-    ↓ HEAPU8.set()
-jslib 内部バッファ（_malloc 確保、RGBA）に書き込み
-    ↓ ScreenCapture_GetBufferPtr() でポインタ取得
-Texture2D.LoadRawTextureData(IntPtr, size) → Texture2D.Apply()
-    ↓
-Quad に Unlit マテリアルで表示
-```
-
-#### 制約・注意事項
-
-- **WebGL専用**: `getDisplayMedia()` はブラウザAPIのためWebGLビルドでのみ動作
-- **ユーザー許可が毎回必要**: ブラウザの画面共有ダイアログでユーザーが選択する（プログラムから直接指定不可）
-- **選択可能なソース**: 画面全体 / ウィンドウ / ブラウザタブ（ブラウザ依存）
-- **ブラウザ側からの停止**: ユーザーがブラウザUIで共有を停止した場合、`OnScreenCaptureStopped` コールバックで検知
-- **SendMessageフォールバック**: jslib内の二重非同期コールバック（Promise `.then()` → `loadedmetadata` イベント）内からの `SendMessage` がUnity側に届かない場合があるため、C#側の `Update()` で `ScreenCapture_IsCapturing()` をポーリングして検知する仕組みを併用
-- **モバイル自動フォールバック**: `Application.isMobilePlatform`で検出し、背面カメラ（`WebCamTexture`）に切り替え。
-  LLMSettingsPanelのトグルラベルもプラットフォームに応じて切替えるが、**テキスト書き換えではなく GameObject 切替方式**を採用（LocalizeStringEvent によるローカライズを維持するため）。
-  - Inspector で `screenCaptureLabelDesktop` と `screenCaptureLabelMobile` の2つの GameObject を割当て
-  - 各 GameObject に LocalizeStringEvent を設定し、それぞれ別の Localization Key を参照（例: `llm.screenCapture` / `llm.rearCamera`）
-  - `InitializeScreenCaptureToggle()` で `IsMobileMode` に応じて `SetActive` を切替
-  - トグル内ラベルにしたい場合は両 GameObject を Toggle の子として配置する
-
-  背面カメラの特定にはMobileCamera.jslibの`enumerateDevices()`を使用。
-  カメラ権限未付与時は`getUserMedia(facingMode: ideal: environment)`で権限取得後に再列挙。
-  結果はC#側でポーリング取得（iOS WebGLではSendMessageが非同期コールバックから届かないため）。
-  プレビューはWebCamTextureを直接RawImageに割り当て（自動更新、Y軸反転不要）
-
-#### Y軸反転補正
-
-ブラウザCanvas（`getImageData()`）のY座標系はUnity Texture2Dと逆のため、2箇所で補正が必要:
-
-| 用途 | PC（ScreenCapture） | モバイル（WebCamTexture） |
-|------|---------------------|------------------------|
-| 3Dシーン表示（Quad） | `mainTextureScale = (1, -1)` + `offset = (0, 1)` | `mainTextureScale = (1, 1)`（反転不要） |
-| LLM送信画像 | ピクセル行の上下入れ替え後にJPEGエンコード | `GetPixels()`→直接JPEGエンコード（反転不要） |
-| UIプレビュー（RawImage） | `uvRect = (0, 1, 1, -1)` | `uvRect = (0, 0, 1, 1)`（反転不要） |
-
-#### シーンセットアップ（デザイナー作業）
-
-1. Quad を作成し、部屋内に配置（WebCam用Quadとは別のオブジェクト）
-2. ScreenCaptureDisplayController を Quad に追加
-3. LLMSettingsPanel の `screenCaptureDisplayController` に Quad をドラッグ＆ドロップ
-4. ChatManager の `screenCaptureController` に同じ Quad をドラッグ＆ドロップ
-5. LLM設定パネルに RawImage を追加し、`LLMSettingsPanel.screenCapturePreviewImage` にアサイン
-6. LLM設定パネルの Screen Capture トグルで ON/OFF 可能
-7. カメラプレビュートグルOFF時は共有画面プレビューも連動して非表示になる
+ブラウザ canvas（`getImageData()`）由来のピクセル（PC の画面共有・WebGL の URL MJPEG）は Y 座標が Unity と逆のため、
+Quad は `mainTextureScale = (1, -1)` + `offset = (0, 1)`、プレビュー（RawImage）は `uvRect = (0, 1, 1, -1)` で補正する。
 
 ### 自律リクエスト（IdleChat）
 
@@ -3116,6 +3039,8 @@ Cyan-Nook ◀── GET ── action.json                 （行動指示を購
 
 **購読（受信→適用）:**
 - `subscribeInterval` 秒毎に `UnityWebRequest.Get(actionSubscribeUrl)`（キャッシュバスティング + no-cacheヘッダ付き）
+  - **外部 Thinking 中（本応答待ち）と分割音声の区切りが揃うまでの間は 1 秒（`FastPollInterval`）に縮める**
+    （設定値の方が短ければ設定値）。最初の一言の遅れと区切りの間の途切れを縮めるため。普段は設定値のまま
 - **変更検知**: 前回適用した生JSONと同一文字列なら何もしない（外部側が timestamp/uuid を含めれば毎回変化し再適用される）
 - `{` 始まりの軽量チェック + `JsonUtility.FromJson` 直接呼びで壊れたJSON/HTMLエラーページを確実に破棄
   （`LLMResponseData.FromJson` は失敗時にフォールバックを返してしまうため使わない）
@@ -3176,6 +3101,10 @@ Cyan-Nook ◀── GET ── action.json                 （行動指示を購
   `voice_timestamp`（timestamp と同値）を入れる（これが「音声あり」の印。
   wav 失敗時や thinking には付かない）
 - URL は `voiceSubscribeUrl`。空なら actionSubscribeUrl と同じ場所の `voice.wav` を自動導出。
+- **wav は生のバイト列で取得して自前で AudioClip を組み立てる**（`WavUtility.IsSupportedPcm` → `ToAudioClip`）。
+  組み立て時に音量の変化が記録され、WebGL でも口パクが動く。**対応形式はリニア PCM の 8bit / 16bit のみ**
+  （VOICEVOX の wav は該当）。それ以外はブラウザ側の解読に戻す（音は鳴るが WebGL では口パクしない。
+  他形式への対応は要望があれば）
   取得時は `?t=<voice_timestamp>` をキャッシュバスターに付ける
 - 適用前に wav を取得してから `ApplyExternalResponse(response, clip)` に渡すため、
   メッセージ表示・アニメ・音声再生が同時に始まる
@@ -3188,6 +3117,41 @@ Cyan-Nook ◀── GET ── action.json                 （行動指示を購
   （長時間運用でのメモリ蓄積防止）
 - 既知の限界: json取得とwav取得の間に外部が次の応答をPUTすると「旧テキスト+新音声」の
   窓が理論上ある（次ポーリングで自然回復するため許容）
+
+**分割音声（voice_parts / voice_1..N.wav）:**
+長い返答の合成待ちで喋り出しが遅れる問題への対応（例: herald は VOICEVOX で 80 字ごとに区切って合成する。
+771 字を 1 本で合成すると 36 秒待つ）。区切りを置くたびに json を置き直してもらい、Cyan-Nook 側で列に積んで順に再生する。
+取り決めの正本は herald 側の `notes/feed-voice-parts.md`（変更時は双方を直す）
+- **外部側の契約**: `voice_k.wav`（1 始まり、voice.wav と同じ場所）を置くたびに action.json を PUT し直す。
+  `timestamp` は最初から最後まで同じ値（**同じ timestamp = 同じ返答の続き**）。message・emotion・action 等は
+  最初の PUT から全文・確定値。変わるのは `voice_parts`（いま置いてある区切りの数）と `voice_done`
+  （最後まで置き終えたら true）だけ。分割配信の json に `voice_timestamp` は付けない。
+  `voice_parts` が無い json は従来形式。thinking は従来どおり voice.wav 1 本
+- **新しい timestamp**: voice_1 を取得して従来の voice.wav と同じく `ApplyExternalResponse` に渡す
+  （表示・動作・表情と同時に喋り出す）。適用で再生が始まったクリップの通し番号
+  （`VoiceSynthesisController.CurrentExternalClipSerial`）に `BeginExternalParts` で後続の列を紐づけ、
+  届いている残りを順に取得して `EnqueueExternalPart` で積む
+- **同じ timestamp**: 適用し直さず、まだ取っていない番号だけ取得して積む。`voice_done:true` で
+  `SetExternalPartsDone`。**ボイス再生 OFF でも再適用はしない**（置き直しのたびに動作・自前 TTS が繰り返されるため）
+- voice_1 が取れなかった場合（ボイス再生 OFF・取得失敗）は従来どおり自前 TTS で全文を読み、後続の区切りは使わない。
+  2 番目以降の取得失敗はその区切りを飛ばす（外部側は wav を置いてから json を置くため、失敗は本当のエラーとみなす）
+- **再生**: 外部の区切りは TTS の文ごとの列（`_orderedClipBuffer`、VOICEVOX/Gemini 時のみ動く）とは別の列
+  （`_externalPartQueue`）で、TTS 設定に依らず再生する。1 つ終わったら次が届いていれば続けて再生、
+  まだなら口を閉じて待つ（喋り途中の扱い = STT 抑制継続）。`voice_done` 受信 + 列が空で喋り終わり。
+  区切りの間で 30 秒（`ExternalPartGapTimeout`）次が来なければ外部側の停止とみなして終える
+- **打ち切り**: 停止・新しい外部クリップ（次の返答）・内部の発話開始（`SynthesizeAndEnqueue`）で残りの区切りを破棄し、
+  遅れて届いた区切りも serial 不一致で破棄する（前の返答の続きが混ざらない）。再生中の区切りは内部発話の時のみ最後まで流す。
+  加えてフィード側が**続き以外の返答を適用した直後**（音を鳴らさない返答・thinking 含む）、続きの受信時に内部リクエスト中だった時、
+  ボイス再生/フィードを OFF にした時は `CancelExternalParts` で再生中の区切りごと止める
+  （鳴らさない返答の裏で前の声が流れ続けたり、done 待ちで喋り途中のまま残ったりしないように）
+- Web Speech エンジン時、cancel した発話の「キュー空」通知がブラウザから遅れて届くことがあるため、
+  外部クリップ再生中は `OnWebSpeechQueueEmpty` を無視する（区切りが途中で切られるのを防ぐ）
+- 既知の限界: 外部側は次の返答の voice_1 から同じファイル名で上書きするため、前の返答の続きを取得中に
+  次の返答の区切りが置かれると、前の返答の区切りとして新しい音が鳴り得る（通常は起きない間隔のため許容）
+- 表示は従来どおり全文を一度に出す（喋っている位置には追従しない）
+- nginx の許可リストに `voice_[0-9]{1,2}\.wav` が必要（examples/feed-server は対応済み）。
+  正規表現に `{ }` を含むため location の正規表現全体を二重引用符で囲むこと（囲まないと nginx が
+  ブロックの始まりと解釈し `missing closing parenthesis` で起動しない）
 
 **公開（publish）:**
 - `publishInterval` 秒毎の heartbeat で context JSON（+カメラJPEG）を PUT
@@ -3213,102 +3177,6 @@ UIを隠すだけでは PlayerPrefs 復元や Import で有効化され得るた
 **起動時 Entry Prompt との関係**: 起動時 Entry プロンプトは定期実行マスターOFFでも送信される
 （入室演出の一部として意図的）。フィード運用で内蔵LLMの挨拶を止めたい場合は
 Entry プロンプト欄を空にする（空欄で送信無効）。
-
-### 退屈ポイント（BoredomController）
-
-キャラクターの「退屈度」を数値で管理し、LLMの行動選択に影響を与えるシステム。
-LLMは命を持たない＝寿命がない＝時間が惜しいという概念がないため、
-時間経過による不満をシミュレートすることで、ユーザーに従順すぎない性格を実現する。
-
-namespace: `CyanNook.Character`
-
-#### フィールド
-
-| フィールド | 型 | デフォルト | 説明 |
-|-----------|-----|---------|------|
-| `increaseRate` | `float` | `1` | 退屈ポイント自然増加レート（ポイント/分）。0で自然増加OFF |
-| `happyFactor` | `float` | `-3.0` | happy感情の退屈度係数（負=退屈が減る） |
-| `relaxedFactor` | `float` | `-1.5` | relaxed感情の退屈度係数（負=退屈が減る） |
-| `angryFactor` | `float` | `2.0` | angry感情の退屈度係数（正=退屈が増える） |
-| `sadFactor` | `float` | `3.0` | sad感情の退屈度係数（正=退屈が増える） |
-| `surprisedFactor` | `float` | `1.0` | surprised感情の増幅係数（常に絶対値として使用） |
-| `_bored` | `float` | `0` | 現在の退屈ポイント（0-100）。Inspector表示 |
-
-#### プロパティ・メソッド
-
-| プロパティ/メソッド | 説明 |
-|-------------------|------|
-| `Bored` (float) | 現在の退屈ポイント（0-100） |
-| `BoredInt` (int) | プロンプト用の整数値 |
-| `ApplyEmotionDelta(EmotionData)` | LLMレスポンスの感情データに基づいて退屈度を変動 |
-| `SetPaused(bool)` | 蓄積の一時停止/再開（Sleep/Outing中に使用） |
-| `Reset()` | 0にリセット（Outing帰還時等に使用） |
-
-#### 値の増減ルール
-
-退屈度は2つの独立したメカニズムで変動する:
-
-**1. 自然増加（Update毎フレーム）:**
-```
-_bored += increaseRate / 60 * deltaTime
-上限: 100
-```
-会話がない時間が続くと退屈が蓄積する。increaseRate=0で自然増加を無効化可能。
-
-**2. 感情ベース変動（LLMレスポンス受信時）:**
-```
-baseDelta = (happy × happyFactor) + (sad × sadFactor) + (relaxed × relaxedFactor) + (angry × angryFactor)
-surpriseMultiplier = (surprised + 1.0) × |surprisedFactor|
-delta = baseDelta × surpriseMultiplier
-
-_bored = Clamp(_bored + delta, 0, 100)
-```
-
-- ポジティブな感情（happy, relaxed）は負の係数で退屈を減少させる
-- ネガティブな感情（angry, sad）は正の係数で退屈を増加させる
-- surprised は方向を変えずに増減幅を増幅する（(surprised+1.0)で最低1.0倍保証）
-- 係数はユーザーがUI設定パネルで自由に変更可能（ツンデレ等の性格カスタマイズ）
-
-#### 呼び出し元
-
-| 呼び出し元 | メソッド | タイミング |
-|-----------|---------|-----------|
-| `ChatManager.HandleLLMResponse()` | `ApplyEmotionDelta()` | LLM応答の感情データ受信時 |
-| `SleepController` | `SetPaused(true/false)` | Sleep開始/終了時 |
-| `OutingController` | `SetPaused(true/false)` | Outing開始/終了時 |
-
-#### プロンプトへの連携
-
-`ChatManager.ReplaceDynamicPlaceholders()` で `{bored}` プレースホルダを置換。
-プロンプトで退屈度に応じた感情選択の指示を記述することで、
-高退屈時にsadやangryを選びやすくなるなどの性格変化を実現する。
-
-#### IdleChatとの連携
-
-BoredomControllerとIdleChatControllerは独立して動作するが、相補的な関係にある:
-
-```
-[ユーザー無入力]
-    ↓
-BoredomController: bored値が時間経過で自然増加
-IdleChatController: cooldownDuration経過後にSendAutoRequest()
-    ↓
-LLMリクエスト時: プロンプトに {bored} = 高い値
-    ↓
-LLM応答: 退屈度を反映した感情・行動選択
-    ↓
-感情データ → ApplyEmotionDelta() → bored値変動
-（ポジティブ感情: 減少 / ネガティブ感情: 増加）
-```
-
-#### 感情係数のカスタマイズ例
-
-| 性格パターン | happyFactor | relaxedFactor | angryFactor | sadFactor | surprisedFactor |
-|-------------|------------|--------------|------------|----------|----------------|
-| デフォルト | -3.0 | -1.5 | 2.0 | 3.0 | 1.0 |
-| ツンデレ | -3.0 | -1.5 | -2.0 | 3.0 | 1.0 |
-| 感情的 | -5.0 | -2.0 | 4.0 | 5.0 | 2.0 |
-| 穏やか | -1.0 | -1.0 | 0.5 | 1.0 | 0.5 |
 
 ### Sleep System（睡眠システム）
 
@@ -3338,7 +3206,6 @@ LLMが `action:interact_sleep` を返した時に開始される睡眠状態の�
   ├─ TTS無効（音声合成を行わない）
   ├─ ストリーミング中もヘッダー・テキスト・フィールドを抑制（ChatManager）
   ├─ LLM応答の action/target/emote は無視（sleep状態維持）
-  ├─ BoredomController の蓄積を停止
   ├─ Vision画像キャプチャ抑制（IsVisionSuppressed）
   ├─ LightControlTrackクリップ（lightsOn=false）でライト消灯（リアルタイムLight + Emission + Lightmap OFF）
   └─ アプリ終了 → 再起動時もsleepループから再開（startOffで起動時から消灯）
@@ -3358,7 +3225,7 @@ LLMが `action:interact_sleep` を返した時に開始される睡眠状態の�
 | `chatManager` | ChatManager | - | ChatManager参照 |
 | `interactionController` | InteractionController | - | InteractionController参照 |
 | `furnitureManager` | FurnitureManager | - | FurnitureManager参照（起動時復帰用） |
-| `defaultSleepDuration` | int | 30 | `sleep_duration` 未指定時のデフォルト値（分） |
+| `defaultSleepDuration` | int | 30 | `sleep_duration` 未指定時のデフォルト値（分）。**0 で無制限**（起床タイマー無し） |
 | `minSleepDuration` | int | 5 | `sleep_duration` の最小値（分） |
 | `maxSleepDuration` | int | 480 | `sleep_duration` の最大値（分） |
 | `dreamInterval` | float | 5 | 夢メッセージの送信間隔（**分**。内部で×60して秒換算） |
@@ -3375,7 +3242,7 @@ LLMが `action:interact_sleep` を返した時に開始される睡眠状態の�
 
 | メソッド | 説明 |
 |---------|------|
-| `EnterSleep(int durationMinutes, string furnitureId)` | 睡眠状態に遷移。タイマー設定、PlayerPrefs保存、IdleChat停止、Boredom停止（ライト制御はLightControlTrackに移行） |
+| `EnterSleep(int durationMinutes, string furnitureId)` | 睡眠状態に遷移。タイマー設定、PlayerPrefs保存、IdleChat停止（ライト制御はLightControlTrackに移行） |
 | `ExitSleep(Action onWakeUpComplete)` | 起床処理。interact_sleep のloop脱出 → ed再生（CancelRegionスキップ） → Idle遷移 → コールバック |
 | `WakeUpWithMessage(Action<LLMResponseData> onEdComplete)` | メッセージ付き起床。ed開始と同時にLLM送信を許可し、ed再生中にレスポンスをキューする。ed完了後に `onEdComplete(queuedResponse)` を呼び出す（null=LLM未応答） |
 | `QueueWakeUpResponse(LLMResponseData response)` | 起床ed再生中にLLMレスポンスをキューする（ChatManagerから呼び出し） |
@@ -3395,9 +3262,9 @@ LLMが `action:interact_sleep` を返した時に開始される睡眠状態の�
 | Key | 型 | 説明 |
 |-----|----|------|
 | `sleep_state` | int (0/1) | 睡眠中フラグ |
-| `sleep_wake_time` | string (ISO 8601) | 起床予定時刻 |
+| `sleep_wake_time` | string (ISO 8601) | 起床予定時刻。無制限の睡眠では `"unlimited"` |
 | `sleep_furniture_id` | string | 寝ている家具の instanceId |
-| `sleep_defaultDuration` | int | デフォルト睡眠時間（分） |
+| `sleep_defaultDuration` | int | デフォルト睡眠時間（分）。0 で無制限 |
 | `sleep_minDuration` | int | 最小睡眠時間（分） |
 | `sleep_maxDuration` | int | 最大睡眠時間（分） |
 | `sleep_dreamInterval` | float | 夢メッセージ間隔（分） |
@@ -3421,9 +3288,18 @@ LLMが `action:interact_sleep` と共に返す睡眠時間（分単位）。
 ##### 値の処理
 
 1. LLMが値を返した場合: `Clamp(value, minSleepDuration, maxSleepDuration)`
-2. LLMが値を返さなかった場合: `defaultSleepDuration` を使用
+2. LLMが値を返さなかった場合（0）: `defaultSleepDuration` を使用
 3. 起床予定時刻 = `DateTime.Now + TimeSpan.FromMinutes(duration)`
 4. ISO 8601形式でPlayerPrefsに保存
+
+**無制限の睡眠（`defaultSleepDuration = 0`）**: 未指定（0）の睡眠は起床タイマーを持たず
+（`_noWakeTimer`）、ユーザー発言・外部フィードの応答（睡眠中起床の仕様）でのみ起きる。
+外部バックエンドが自前の cron で起床時刻を管理する運用向け（例: hermes-agent が起きる時刻に
+cron を設定してフィードへ応答を置く）。`sleep_wake_time` に `"unlimited"` を保存し、再起動後も
+無制限のまま復元する。最大睡眠時間のクランプは掛からない。明示した `sleep_duration` は従来どおり
+クランプしてタイマーで起きる。既定値は 30 のままなので内蔵 LLM 運用の挙動は変わらない
+（内蔵 LLM は時間を省略しがちで、無制限だと話しかけるまで起きなくなるため、既定値 0 は外部運用向け）。
+UI はアバター設定の睡眠時間初期値（単位ラベル「分（0で無制限）」）
 
 ##### プロンプトへの指示（推奨）
 
@@ -3520,8 +3396,7 @@ ExitSleep時には `_pendingDreamMessage` をリセットする。
 │   │   └─ interact_sleep の ed phase 全体を再生
 │   └─ ed完了 → sleep状態OFF（PlayerPrefs保存）
 ├─② IdleChatController再開
-├─③ BoredomController再開
-└─④ 通常のアイドル動作へ
+└─③ 通常のアイドル動作へ
 ```
 
 ##### トリガー3: アプリ再起動（タイマー超過済み）
@@ -3547,7 +3422,7 @@ RestoreSleep(animationController, navigationController):
 │   ├─ BlendPivotをtarget位置に移動、VRMローカル座標をリセット
 │   └─ furniture.Occupy()
 ├─ animationController.PlayState(Interact, "interact_sleep01", resumeAtLoop, skipBlend)
-├─ IdleChat停止、Boredom停止
+├─ IdleChat停止
 └─ ライトはRoomLightControllerのstartOffで起動時から消灯済み
 ```
 
@@ -3565,7 +3440,6 @@ RestoreSleep()
 ├─ FurnitureManager から該当家具を検索
 │   ├─ 見つかった → その家具で interact_sleep 開始（ループリージョンから直接開始）
 │   └─ 見つからない → sleep_state OFF → 通常起動にフォールバック
-├─ BoredomController 停止
 ├─ IdleChatController 停止
 └─ 夢タイマー開始
 ```
@@ -3577,7 +3451,6 @@ RestoreSleep()
 | システム | Sleep中の動作 |
 |---------|--------------|
 | IdleChatController | 停止（夢タイマーに切替） |
-| BoredomController | 蓄積停止（_bored値は維持） |
 | LookAtController | 前方固定（lookForward）またはsleepポーズ準拠 |
 | DynamicCameraController | 通常動作（カメラはsleep中も動く） |
 
@@ -3630,7 +3503,6 @@ IncrementalJsonFieldParser で `sleep_duration` フィールドを検出した�
 | `Scripts/Chat/ChatManager.cs` | Wake-up並行LLM送信、ストリーミング応答抑制、レスポンスキュー |
 | `Scripts/Chat/LlmStreamHandler.cs` | 不完全JSON修復（StreamSeparatorProcessor.RepairIncompleteJson） |
 | `Scripts/Chat/IdleChatController.cs` | Sleep中の停止/再開 |
-| `Scripts/Character/BoredomController.cs` | Sleep中の蓄積停止 |
 
 ### Outing System（外出システム）
 
@@ -3662,7 +3534,6 @@ LLMが `action:interact_exit` を返した時に開始される外出状態の�
   ├─ キャラクター非表示（VrmLoader.SetMeshVisibility(false)）
   ├─ 定期的にoutingメッセージをLLMに送信
   ├─ IdleChatController 停止
-  ├─ BoredomController 蓄積停止
   ├─ UI「お出かけ中…」表示（LLM応答でも上書きしない）+ 「Come Home」ボタン表示
   ├─ Vision画像キャプチャ抑制（IsVisionSuppressed）
   └─ TTS・ストリーミング抑制（ChatManager側で制御）
@@ -3687,8 +3558,8 @@ LLMが `action:interact_exit` を返した時に開始される外出状態の�
 
 | メソッド | 説明 |
 |---------|------|
-| `EnterOuting()` | 外出状態に遷移。キャラクター非表示、IdleChat/Boredom停止、UI表示 |
-| `ExitOuting()` | 外出状態を解除。IdleChat/Boredom再開、UI表示解除 |
+| `EnterOuting()` | 外出状態に遷移。キャラクター非表示、IdleChat停止、UI表示 |
+| `ExitOuting()` | 外出状態を解除。IdleChat再開、UI表示解除 |
 | `PlayEntry(Action onComplete, bool skipBlend, bool suppressEntryPrompt)` | 入室アニメーション再生。ドアentry point配置 → NavMeshAgent無効化 → Root Motion移動 → 完了後Agent再有効化。`suppressEntryPrompt=true` で通常のEntry Prompt送信を抑制（Cron帰宅時用） |
 | `bool IsOutside` | 外出中かどうか |
 | `bool IsPlayingEntry` | 入室アニメーション再生中か |
@@ -3918,7 +3789,6 @@ AvatarSettingsPanelのロックトグル（デフォルトON）で `responseForm
 | `{available_furniture}` | `FurnitureManager.GenerateFurnitureListForPrompt()` | 部屋内の利用可能家具リスト |
 | `{available_room_targets}` | `RoomTargetManager.GenerateTargetListForPrompt()` | 部屋内の名前付きターゲットリスト |
 | `{spatial_context}` | `SpatialContextProvider.GenerateSpatialContextJson()` | 空間認識JSON（方向・距離付き） |
-| `{bored}` | `BoredomController.BoredInt` | 退屈ポイント（0-100の整数） |
 | `{visible_objects}` | `VisibleObjectsProvider.GenerateVisibleObjectsText()` | キャラクターカメラの視界内にあるオブジェクトの説明リスト（Vision有効時のみ） |
 
 #### SpatialContextProvider（空間認識）
@@ -4150,10 +4020,6 @@ VRMモデル、カメラ、プロンプトの設定。
   - 有効範囲: 1.0 ～ 179.0、UIには `GetMinFov()` で現在値を表示
 - **Max FOV**: `DynamicCameraController.SetMaxFov()` で最大FOV設定（遠距離時・広角）
   - 有効範囲: 1.0 ～ 179.0、UIには `GetMaxFov()` で現在値を表示
-- **Bored Rate**: `BoredomController.increaseRate` の設定（ポイント/分、0-10、0で自然増加OFF）
-  - `onEndEdit` で即時反映、Clamp(0, 10)適用
-- **Emotion Factors**: 感情ベース退屈度係数（happy/relaxed/angry/sad/surprised）
-  - 各感情が退屈度に与える影響の強さと方向を設定（負=退屈減少、正=退屈増加）
   - surprisedは増減幅の増幅係数（絶対値として使用）
   - `onEndEdit` で即時反映
 - **Character Prompt**: ChatManager.characterPrompt の編集（MultiLine InputField）
@@ -4162,12 +4028,12 @@ VRMモデル、カメラ、プロンプトの設定。
   - JSON出力形式の指示を記述
   - ロックトグル（デフォルトON）で `interactable = false` にして誤編集を防止
 - **Sleep Duration**: 睡眠時間の3設定（「キャラクター性の設定」として LLMSettingsPanel から移動）
-  - `defaultSleepDurationInputField`: デフォルト睡眠時間（分）
+  - `defaultSleepDurationInputField`: デフォルト睡眠時間（分）。0 で無制限（負の値は 0 に補正して書き戻す）
   - `minSleepDurationInputField`: 最小睡眠時間（分）
   - `maxSleepDurationInputField`: 最大睡眠時間（分）
   - `onEndEdit` で `SleepController` の setter 経由即時反映（PlayerPrefs保存は SleepController の責務）
-- **Save**: VRMファイル名/プロンプト/退屈レート/感情係数/ロック状態をPlayerPrefsに保存、カメラ設定は `DynamicCameraController.SaveSettings()` に委譲
-  - AvatarSettingsPanelが保存: `avatar_vrmFileName` (string), `avatar_characterPrompt` (string), `avatar_responseFormat` (string), `avatar_responseFormatLocked` (int), `avatar_boredRate` (float), `avatar_boredFactorHappy` (float), `avatar_boredFactorRelaxed` (float), `avatar_boredFactorAngry` (float), `avatar_boredFactorSad` (float), `avatar_boredFactorSurprised` (float)
+- **Save**: VRMファイル名/プロンプト/ロック状態をPlayerPrefsに保存、カメラ設定は `DynamicCameraController.SaveSettings()` に委譲
+  - AvatarSettingsPanelが保存: `avatar_vrmFileName` (string), `avatar_characterPrompt` (string), `avatar_responseFormat` (string), `avatar_responseFormatLocked` (int)
   - DynamicCameraControllerが保存: `camera_height` (float), `camera_lookAtEnabled` (int), `camera_minFov` (float), `camera_maxFov` (float)
 - **Reload**: `CharacterSetup.ReloadVrm(selectedFileName)` でモデル再読み込み
   - 内部で `VrmLoader.DisposeCurrentVrm()` + `LoadVrmAsync()` を呼び出し
@@ -4234,8 +4100,8 @@ LLM API設定、生成パラメータ、Vision、定期実行（IdleChat/Sleep/O
   - `cronAutoReloadInputField`: 自動リロード間隔（分）。0=無効
 - **External Action Feed**: 外部アクションフィード設定（詳細は「外部アクションフィード」節）
   - `feedToggle` / `feedDetailsGroup` / action購読URL / context・camera公開URL / 各間隔 / ヘルプボタン
-- **Web Cam**: `WebCamDisplayController` ON/OFF
-- **Screen Capture / Camera**: `ScreenCaptureDisplayController` ON/OFF（PC: 画面共有ダイアログ、モバイル: 背面カメラ。ラベルはモバイル時「Camera」に自動変更）
+- **ディスプレイ1 / 2**: 映すもの（OFF / WebCam / 画面共有（モバイルは背面カメラ）/ URL静止画 / URL MJPEG）・URL・更新間隔。
+  WebCam と画面共有を2つのディスプレイで同時に選ぶと拒否して警告（詳細は「ディスプレイ1 / 2」節）
 - **Save**: **LLM API設定（`llm_config`）の検証+適用+保存専用**
   - `LLMClient.SaveAndApplyConfig()` を呼ぶのみ
   - Vision/カメラ系トグル/MaxHistory/IdleChatメッセージ等の他項目は変更した瞬間に各ハンドラ/コントローラー側で即保存される（Saveボタンの対象外）
@@ -4257,14 +4123,14 @@ LLM API設定、生成パラメータ、Vision、定期実行（IdleChat/Sleep/O
 | `llm_useVision` | int | Vision機能ON/OFF（1=ON, 0=OFF） |
 | `llm_maxHistory` | int | 会話履歴最大保持数 |
 | `llm_cameraPreview` | int | カメラプレビュー表示ON/OFF（1=ON, 0=OFF） |
-| `llm_webCam` | int | WebCam表示ON/OFF（1=ON, 0=OFF） |
-| `llm_screenCapture` | int | Screen Capture表示ON/OFF（1=ON, 0=OFF） |
+| `llm_display1Source` / `llm_display2Source` | int | ディスプレイ1/2 に映すもの（DisplaySourceMode） |
+| `llm_display1Url` / `llm_display2Url` | string | URL の映像の URL |
+| `llm_display1UrlInterval` / `llm_display2UrlInterval` | float | URL 静止画の取り直し間隔（秒） |
 | `idleChat_message` | string | 自律リクエストメッセージ |
 | `conversation_history` | string | 会話履歴JSON（ChatManager管理。SaveHistory/LoadHistoryで保存・復元） |
 
 **設定の自己復元（各コントローラー）:**
-- **WebCamDisplayController**: `Start()` で `llm_webCam` を読み込み、`autoPlay` に反映
-- **ScreenCaptureDisplayController**: `Start()` で `llm_screenCapture` を読み込み、`autoPlay` に反映
+- **DisplaySurfaceController**: `Awake()` で `llm_displayNSource` 等を読み込む（無ければ旧 `llm_webCam` / `llm_screenCapture` から引き継ぐ）
 - **CharacterCameraController**: `SetVrmInstance()` で `llm_cameraPreview` を読み込み、`alwaysRender` に反映
 - **IdleChatController**: `LoadSettings()` で `idleChat_message` を読み込み、`idlePromptMessage` に反映
 - **SleepController**: `LoadSettings()` で `sleep_defaultDuration`, `sleep_minDuration`, `sleep_maxDuration`, `sleep_dreamInterval`, `sleep_dreamMessage`, `sleep_wakeUpMessage` を読み込み、各フィールドに反映
@@ -4475,9 +4341,9 @@ unityroom は **`Build` フォルダ4ファイル + `StreamingAssets` のみア�
 
 | カテゴリ | キー数 | 主なキー |
 |---------|--------|---------|
-| Avatar | 10 | `avatar_vrmFileName`, `avatar_characterPrompt`, `avatar_responseFormat`, `avatar_boredRate`, `avatar_boredFactor*`（感情係数5種）等 |
+| Avatar | 4 | `avatar_vrmFileName`, `avatar_characterPrompt`, `avatar_responseFormat`, `avatar_responseFormatLocked` |
 | Camera | 4 | `camera_height`, `camera_lookAtEnabled`, `camera_minFov`, `camera_maxFov` |
-| LLM | 6 | `llm_config`, `llm_useVision`, `llm_maxHistory`, `llm_cameraPreview`, `llm_webCam`, `llm_screenCapture` |
+| LLM | 10 | `llm_config`, `llm_useVision`, `llm_maxHistory`, `llm_cameraPreview`, `llm_display1Source` 等（ディスプレイ1/2 の映すもの・URL・間隔 計6） |
 | 定期実行 | 1 | `periodic_enabled` |
 | IdleChat | 3 | `idleChatCooldown`, `idleChat_message`, `idleChatEnabled`（旧エクスポートのインポート互換用に残存） |
 | Cron Scheduler | 2 | `cronSchedulerEnabled`, `cronAutoReloadInterval` |
@@ -5027,11 +4893,10 @@ Face (VRM Expression) は Facial Timeline で制御（FacialTimelineData 設定�
 | `ActionCancelTrack/Clip` | キャンセル可能領域定義 + 遷移先Timeline管理 |
 | `LookAtTrack/Clip` | Timeline駆動の視線制御（Eye/Head/Chest、角度制限、補間フレーム設定） |
 | `RootMotionForwarder` | Root Motion転送（VRMのAnimator→NavigationController） |
-| `WebCamDisplayController` | ユーザーWebカメラ映像をシーン内Quadに表示 |
-| `ScreenCaptureDisplayController` | PC: ユーザーのデスクトップ/ウィンドウ画面をシーン内Quadに表示（Screen Capture API）。モバイル: 背面カメラにフォールバック |
+| `DisplaySurfaceController` | ディスプレイ1/2（部屋の中の Quad）に WebCam / 画面共有（モバイルは背面カメラ）/ URL の映像を映す |
+| `UrlImageSource` | URL の静止画・MJPEG を取得して Quad に貼る（DisplaySurfaceController が使う） |
 | `IdleChatController` | 自律リクエスト制御（タイマー管理、自動LLMリクエスト送信） |
-| `BoredomController` | 退屈ポイント管理（時間経過で自然増加、LLMレスポンスの感情データで増減、プロンプト連携） |
-| `SleepController` | 睡眠状態管理。夢メッセージ定期送信、起床タイマー（sleep_duration）、PlayerPrefs永続化、アプリ起動時復元。Sleep中はIdleChat停止・Boredom停止・応答抑制（Zzz...表示） |
+| `SleepController` | 睡眠状態管理。夢メッセージ定期送信、起床タイマー（sleep_duration）、PlayerPrefs永続化、アプリ起動時復元。Sleep中はIdleChat停止・応答抑制（Zzz...表示） |
 | `LipSyncController` | リップシンク統合制御。TextOnly（テキスト口パク）/ Mora（VOICEVOX母音同期）/ Simulated（Web Speech API推定）/ Amplitude（AudioSource振幅）の4モード。TTS有効時はTextOnlyモード自動抑制 |
 | `CharacterController` | LLMレスポンスのaction/target/emoteルーティング、サブコントローラ統合管理、Talk状態と他actionの連携管理、RoomTarget移動/LookAt、口パク開始。`ProcessResponse()`で外部（DebugUI等）からの直接呼び出しに対応 |
 | `DynamicTargetController` | clock/distance/heightに基づく動的ターゲット位置計算（NavMeshAgent、段階的NavMesh検索、回避システム除外）。LookAtTarget子オブジェクトでheight管理 |
@@ -6959,7 +6824,7 @@ Assets/
 │   │   ├── UnityroomConfig.cs           ← unityroom版内蔵設定（ScriptableObject、gitignore対象）
 │   │   ├── TTSEngineType.cs / JsonEscape.cs / LogVerbosityController.cs
 │   │   ├── HumanBoneSelectAttribute.cs / SceneObjectDescriptor.cs
-│   │   └── WebCamDisplayController.cs / ScreenCaptureDisplayController.cs
+│   │   └── DisplaySurfaceController.cs / UrlImageSource.cs
 │   ├── Character/      - キャラクター制御
 │   │   ├── CharacterAnimationController.cs
 │   │   ├── CharacterCameraController.cs  ← Vision カメラ（Headボーン追従・画像キャプチャ）
@@ -6976,7 +6841,6 @@ Assets/
 │   │   ├── RoomTargetManager.cs       ← 名前付きターゲット管理（mirror, window等）
 │   │   ├── SleepController.cs        ← 睡眠状態管理・夢タイマー・起床処理・PlayerPrefs永続化
 │   │   ├── OutingController.cs       ← 外出状態管理・入退室アニメーション
-│   │   ├── BoredomController.cs      ← 退屈度管理
 │   │   ├── RootMotionForwarder.cs / TimelineBindingData.cs / TransitionRuleData.cs
 │   │   ├── CharacterSetup.cs         ← VRM読み込み・全コンポーネント初期化・接続・Rendering Layer Mask/Culling Layer設定
 │   │   └── VrmLoader.cs
@@ -8253,7 +8117,12 @@ void StopLipSync();
 - **Mora**: `moraTimeline`のcurrentTimeに応じた母音を正確に適用。子音時間中はスムーズ遷移。
 - **Simulated**: 母音サイクルを周期（~0.12秒）で切り替え。60%開口・40%閉口パターン。
 - **TextOnly**: Simulatedと同等のロジック。テキスト長から推定時間を算出し自動停止。音声駆動の口パク進行中は開始されない。
-- **Amplitude**: AudioSource振幅解析＋ランダム母音切り替え（従来方式）。
+- **Amplitude**: 振幅＋ランダム母音切り替え。振幅の取り方は2通り:
+  - **音量の変化の記録（`AudioEnvelope`）がクリップに紐づいていればそれを使う**: PCM から AudioClip を組み立てる時点
+    （`WavUtility.ToAudioClip` / Gemini TTS の `PcmToAudioClip`）で 1/60 秒ごとの振幅を計算し
+    `ConditionalWeakTable` でクリップに紐づける。再生開始からの経過時間 × 再生ピッチ倍率（`StartLipSync(clip, playbackRate)`）で引く
+  - 無ければ `AudioSource.GetOutputData`（従来方式）。**WebGL では GetOutputData / GetData が常にゼロで口が開かない**ため、
+    WebGL で鳴らすクリップは必ず自前組み立て（記録あり）にすること
 
 #### VoiceSettingsPanel (`Scripts/UI/`)
 

@@ -1,0 +1,16 @@
+# カメラ中継を使う場合に docker-compose.yml へ重ねる設定 (任意機能)
+# 使い方:
+#   cp .env.example .env   # 値を書き換える (トークン等の秘密はこのファイルにだけ置く)
+#   docker compose -f docker-compose.yml -f docker-compose.cam.yml up -d
+# 詳細は README.md の「カメラ中継」を参照
+services:
+  cyan-feed:
+    ports:
+      # カメラ中継のポート (ホスト側は環境に合わせて変更可)
+      - "8094:81"
+    env_file:
+      - .env
+    volumes:
+      # nginx 公式イメージは /etc/nginx/templates/*.template の ${...} を環境変数で置き換えて
+      # /etc/nginx/conf.d/ に書き出してから起動する
+      - ./nginx-cam.conf.template:/etc/nginx/templates/cam.conf.template:ro
