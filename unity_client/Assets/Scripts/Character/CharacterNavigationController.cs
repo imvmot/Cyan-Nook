@@ -34,7 +34,7 @@ namespace CyanNook.Character
         [Tooltip("回転速度")]
         public float rotationSpeed = 360f;
 
-        [Tooltip("走りに切り替える距離")]
+        [Tooltip("移動開始時、目的地までの直線距離(m)がこれより長ければ走り（common_run01）、以下なら歩き（common_walk01）")]
         public float runThreshold = 5f;
 
         [Tooltip("到着判定距離")]
@@ -283,6 +283,7 @@ namespace CyanNook.Character
             // 距離に応じて走りか歩きか決定
             float distance = Vector3.Distance(currentPos, _targetPosition);
             _useRun = distance > runThreshold;
+            Debug.Log($"[CharacterNavigationController] StartNavigation: distance={distance:F2}m, runThreshold={runThreshold}m -> {(_useRun ? "run" : "walk")}");
 
             // NavMeshAgentに目的地を設定（パス計算のみ、移動はStartMoving()で開始）
             if (agent != null && agent.isOnNavMesh)
@@ -723,6 +724,9 @@ namespace CyanNook.Character
             if (agent != null && agent.isOnNavMesh)
             {
                 agent.isStopped = true;
+                // isStopped だけでは残った速度で agent が滑り続け、agent.Move() と二重に進む
+                // （走りの速度だと最終接近の入りで一瞬2倍速になる）ため、速度も消す
+                agent.velocity = Vector3.zero;
             }
         }
 

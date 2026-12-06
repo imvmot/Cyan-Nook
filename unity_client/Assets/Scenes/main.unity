@@ -69229,14 +69229,14 @@ MonoBehaviour:
   characterTransform: {fileID: 0}
   agent: {fileID: 1752575847}
   walkSpeed: 0.9
-  runSpeed: 4
+  runSpeed: 5.1
   rotationSpeed: 105
-  runThreshold: 5
+  runThreshold: 2.5
   arrivalThreshold: 0.05
   turnAnimationThreshold: 45
   finalApproachDistance: 1.5
   walkAnimationSpeed: 1
-  runAnimationSpeed: 4
+  runAnimationSpeed: 5.1
   stuckTimeout: 2
   movementTimeout: 5
   stuckVelocityThreshold: 0.05

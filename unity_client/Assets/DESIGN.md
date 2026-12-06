@@ -606,6 +606,7 @@ chr001_anim_interact_exit01_Door01
 | common_walk01_st/lp/ed | Start/Loop/End | 歩き |
 | common_walkturnL01_st | Start | 左旋回歩き出し（Walk-Turnシステム、TurnL_STトラック） |
 | common_walkturnR01_st | Start | 右旋回歩き出し（Walk-Turnシステム、TurnR_STトラック） |
+| common_run01_st/lp/ed | Start/Loop/End | 走り（`TL_common_run01`。st 1.6m/30F・lp 3.4m/40F・ed 0m/100F＝その場停止、60fps）。旋回走り出し用クリップは未作成のため TurnL_ST / TurnR_ST トラックにも run01_st を流用 |
 
 ### talk - 会話
 | ID | Type | Description |
@@ -638,7 +639,7 @@ chr001_anim_interact_exit01_Door01
 ### 未実装（将来追加候補・命名予約のみ）
 
 `common_idlevar01`（待機バリエーション）、`common_walk02〜04_lp`（方向別歩き）、
-`common_run01_st/lp/ed`・`common_runturn01/02_st`（走り系。`TL_common_run01.playable` のみ存在、クリップ未作成）、
+`common_runturnL01_st`・`common_runturnR01_st`（旋回走り出し。現状は run01_st を流用）、
 `talk_idle02_lp`・`talk_idlevar01`（会話バリエーション）、
 `interact_bookshelf01`・`interact_bookchair01`（本棚・読書。家具側も未実装）
 
@@ -880,6 +881,21 @@ agent.updateRotation = false;  // 回転は手動制御（UpdateMovementRotation
 | 最終接近フェーズ | `agent.Move()` | `remainingDistance <= finalApproachDistance` で自動ステアリング停止→ターゲットへ直接移動（到着付近の軌跡揺れ防止） |
 | 前方歩行（Wキー） | `agent.Move()` | 毎フレーム `forward * walkSpeed * _moveSpeedMultiplier * dt` で直接移動。MoveSpeedTrackの速度カーブが反映される。A/Dキーで CharacterRoot を旋回し進行方向を変更可能 |
 
+#### 歩き / 走りの切替
+
+`StartNavigation()` で、現在位置から目的地までの**直線距離**が `runThreshold` を超えれば走り（`common_run01` → `TL_common_run01`、AnimationStateType.Run）、
+以下なら歩き（`common_walk01`）。判定は移動開始時の1回だけで、移動中に切り替えない。前方歩行（Wキー）は常に歩き。
+ログ: `StartNavigation: distance=…m, runThreshold=…m -> run|walk`
+
+| パラメータ（main シーンの値） | 値 | 説明 |
+|---|---|---|
+| `runThreshold` | 2.5 | 走りに切り替える距離 (m)。部屋の NavMesh は約 2.2m × 3.5m なので、5m 以上にすると走らない |
+| `runSpeed` | 5.1 | 走りの移動速度 (m/s)。run01_lp の 3.4m/40F（60fps）= 5.1m/s に合わせる |
+| `runAnimationSpeed` | 5.1 | 走りアニメーションの Root Motion 速度。`agent速度 / runAnimationSpeed` が Timeline の再生速度になる（足滑り防止） |
+
+走り出し（st 区間）は MoveSpeedTrack の速度カーブ（0→1）で加速する。走りの ed はその場停止（0m）なので、目的地に着いてから再生される。
+到着後の向き合わせ（FinalTurning）の間は lp が足踏みのまま流れ、会話位置（talk）への移動では到着時に Talk へ切り替わるため ed は再生されない（歩きと同じ挙動）。
+
 #### 移動中の回転制御（UpdateMovementRotation）
 
 MoveTo/Interact接近中のキャラクター回転は `UpdateMovementRotation()` で制御する。
@@ -908,6 +924,8 @@ NavMeshAgentの自動ステアリング（パス追従）は目的地付近で�
 ```
 EnterFinalApproach():
   agent.isStopped = true                ← NavMeshAgentの自動ステアリングを停止
+  agent.velocity = Vector3.zero         ← 残った速度で滑り続けると agent.Move() と二重に進む
+                                          （走りの速度だと最終接近の入りで一瞬約2倍速になっていた）
 
 UpdateFinalApproach():
   direction = _targetPosition - transform.position
